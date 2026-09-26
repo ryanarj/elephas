@@ -1,0 +1,102 @@
+package domain
+
+import (
+	"testing"
+	"time"
+)
+
+func TestCalculateStreak(t *testing.T) {
+	refTime, _ := time.Parse("2006-01-02", "2026-09-26")
+
+	tests := []struct {
+		name       string
+		dates      []string
+		expected   int
+	}{
+		{
+			name:     "Empty check-ins",
+			dates:    []string{},
+			expected: 0,
+		},
+		{
+			name:     "Check-in today only",
+			dates:    []string{"2026-09-26"},
+			expected: 1,
+		},
+		{
+			name:     "Check-in 3 consecutive days including today",
+			dates:    []string{"2026-09-26", "2026-09-25", "2026-09-24"},
+			expected: 3,
+		},
+		{
+			name:     "Check-in 2 consecutive days starting yesterday",
+			dates:    []string{"2026-09-25", "2026-09-24"},
+			expected: 2,
+		},
+		{
+			name:     "Broken streak 2 days ago",
+			dates:    []string{"2026-09-26", "2026-09-24"},
+			expected: 1,
+		},
+		{
+			name:     "Expired streak",
+			dates:    []string{"2026-09-20"},
+			expected: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CalculateStreak(tt.dates, refTime)
+			if got != tt.expected {
+				t.Errorf("CalculateStreak() = %v, want %v", got, tt.expected)
+			}
+		})
+	}
+}
+
+func TestCalculateAdaptiveDepartureDuration(t *testing.T) {
+	// Distressed case
+	got := CalculateAdaptiveDepartureDuration(OutcomeDistressed, 40, 60, 0)
+	// 0.7 * 40 = 28 => round to nearest 5 => 30
+	if got != 30 {
+		t.Errorf("Distressed duration = %v, want 30", got)
+	}
+
+	// Distressed case with small actual duration
+	gotMin := CalculateAdaptiveDepartureDuration(OutcomeDistressed, 10, 30, 0)
+	// 0.7 * 10 = 7 => round to nearest 5 => 5, but min is 15
+	if gotMin != 15 {
+		t.Errorf("Distressed min duration = %v, want 15", gotMin)
+	}
+
+	// 3 consecutive calm departures => increase target
+	gotCalm := CalculateAdaptiveDepartureDuration(OutcomeCalm, 30, 30, 3)
+	// 0.15 * 30 = 4.5 => min step 15 => newTarget = 45 => rounded to 5 = 45
+	if gotCalm != 45 {
+		t.Errorf("3 calm departures duration = %v, want 45", gotCalm)
+	}
+
+	// Normal calm case (< 3 consecutive calm)
+	gotNormal := CalculateAdaptiveDepartureDuration(OutcomeCalm, 30, 30, 2)
+	if gotNormal != 30 {
+		t.Errorf("Normal calm duration = %v, want 30", gotNormal)
+	}
+}
+
+func TestEvaluateFASTrend(t *testing.T) {
+	// Improving trend: first half higher FAS, second half lower FAS
+	checkIns := []DailyCheckIn{
+		{FASScore: 4},
+		{FASScore: 4},
+		{FASScore: 1},
+		{FASScore: 1},
+	}
+	dir, _, avg := EvaluateFASTrend(checkIns)
+	if dir != "improving" {
+		t.Errorf("EvaluateFASTrend() dir = %v, want improving", dir)
+	}
+	if avg != 2.5 {
+		t.Errorf("EvaluateFASTrend() avg = %v, want 2.5", avg)
+	}
+}

@@ -1,0 +1,22 @@
+DROP TABLE IF EXISTS idempotency_keys CASCADE;
+DROP TABLE IF EXISTS attachments CASCADE;
+DROP TABLE IF EXISTS memories CASCADE;
+DROP TABLE IF EXISTS messages CASCADE;
+DROP TABLE IF EXISTS conversations CASCADE;
+DROP TABLE IF EXISTS pet_medications CASCADE;
+DROP TABLE IF EXISTS training_sessions CASCADE;
+DROP TABLE IF EXISTS trigger_incidents CASCADE;
+DROP TABLE IF EXISTS daily_check_ins CASCADE;
+DROP TABLE IF EXISTS behavior_triggers CASCADE;
+DROP TABLE IF EXISTS pet_profiles CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+
+DROP TYPE IF EXISTS conversation_status;
+DROP TYPE IF EXISTS memory_status;
+DROP TYPE IF EXISTS memory_type;
+DROP TYPE IF EXISTS user_role;
+DROP TYPE IF EXISTS session_outcome_type;
+DROP TYPE IF EXISTS training_tool_type;
+DROP TYPE IF EXISTS trigger_category_type;
+DROP TYPE IF EXISTS sleep_quality_type;
+DROP TYPE IF EXISTS species_type;
