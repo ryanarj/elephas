@@ -33,29 +33,57 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 		behaviorsJSON = []byte("[]")
 	}
 
-	query := `
-		INSERT INTO pet_profiles (
-			user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
-		RETURNING id, created_at, updated_at
-	`
+	var query string
+	var args []interface{}
 
-	return r.db.QueryRow(
-		query,
-		pet.UserID,
-		pet.Name,
-		pet.Species,
-		pet.Breed,
-		pet.BirthDate,
-		pet.Age,
-		pet.WeightLbs,
-		pet.IsRescue,
-		pet.BaselineFAS,
-		pet.DunbarBiteLevel,
-		behaviorsJSON,
-		pet.Notes,
-	).Scan(&pet.ID, &pet.CreatedAt, &pet.UpdatedAt)
+	if pet.ID != "" {
+		query = `
+			INSERT INTO pet_profiles (
+				id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+			RETURNING id, created_at, updated_at
+		`
+		args = []interface{}{
+			pet.ID,
+			pet.UserID,
+			pet.Name,
+			pet.Species,
+			pet.Breed,
+			pet.BirthDate,
+			pet.Age,
+			pet.WeightLbs,
+			pet.IsRescue,
+			pet.BaselineFAS,
+			pet.DunbarBiteLevel,
+			behaviorsJSON,
+			pet.Notes,
+		}
+	} else {
+		query = `
+			INSERT INTO pet_profiles (
+				user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+			RETURNING id, created_at, updated_at
+		`
+		args = []interface{}{
+			pet.UserID,
+			pet.Name,
+			pet.Species,
+			pet.Breed,
+			pet.BirthDate,
+			pet.Age,
+			pet.WeightLbs,
+			pet.IsRescue,
+			pet.BaselineFAS,
+			pet.DunbarBiteLevel,
+			behaviorsJSON,
+			pet.Notes,
+		}
+	}
+
+	return r.db.QueryRow(query, args...).Scan(&pet.ID, &pet.CreatedAt, &pet.UpdatedAt)
 }
 
 func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
