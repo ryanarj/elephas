@@ -73,5 +73,13 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("PUT /v1/memories/{memory_id}", memoryHandler.PutMemory)
 	mux.HandleFunc("DELETE /v1/memories/{memory_id}", memoryHandler.DeleteMemory)
 
-	return middleware.AuthMiddleware(mux)
+	// Middleware pipeline:
+	// Incoming -> RequestID -> Logging -> Recovery -> Auth -> Handlers
+	var handler http.Handler = mux
+	handler = middleware.AuthMiddleware(handler)
+	handler = middleware.RecoveryMiddleware(handler)
+	handler = middleware.LoggingMiddleware(nil)(handler)
+	handler = middleware.RequestIDMiddleware(handler)
+
+	return handler
 }

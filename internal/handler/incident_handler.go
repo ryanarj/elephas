@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"elephas/internal/domain"
+	"elephas/internal/logger"
 	"elephas/internal/repository"
 )
 
@@ -17,21 +18,31 @@ func NewIncidentHandler(incidentRepo *repository.IncidentRepository) *IncidentHa
 }
 
 func (h *IncidentHandler) PostIncident(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
+
 	var inc domain.TriggerIncident
 	if err := json.NewDecoder(r.Body).Decode(&inc); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
 	if inc.PetID == "" || inc.TriggerName == "" {
-		RespondError(w, http.StatusBadRequest, "Missing petId or triggerName")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing petId or triggerName", nil)
 		return
 	}
 
 	if err := h.incidentRepo.CreateIncident(&inc); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
+
+	l.Info("Trigger incident recorded",
+		"incident_id", inc.ID,
+		"pet_id", inc.PetID,
+		"trigger_name", inc.TriggerName,
+		"reaction_severity", inc.ReactionSeverity,
+		"recovery_minutes", inc.RecoveryMinutes,
+	)
 
 	RespondJSON(w, http.StatusCreated, inc)
 }

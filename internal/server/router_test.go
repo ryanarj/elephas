@@ -54,3 +54,24 @@ func TestRouter_NotFoundRoute(t *testing.T) {
 		t.Fatalf("Expected status 404 for unknown route, got %d", rec.Code)
 	}
 }
+
+func TestRouter_RequestIDHeader(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.MonitorPingsOption(true))
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	mock.ExpectPing().WillReturnError(nil)
+
+	router := NewRouter(db)
+	req := httptest.NewRequest("GET", "/health", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	reqID := rec.Header().Get("X-Request-ID")
+	if reqID == "" {
+		t.Fatalf("Expected X-Request-ID header to be present in response")
+	}
+}

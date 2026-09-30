@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"elephas/internal/domain"
+	"elephas/internal/logger"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
 )
@@ -25,6 +26,7 @@ func NewConversationHandler(convRepo *repository.ConversationRepository, memoryR
 }
 
 func (h *ConversationHandler) CreateConversation(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	userID := middleware.GetUserID(r)
 
 	var req struct {
@@ -32,12 +34,12 @@ func (h *ConversationHandler) CreateConversation(w http.ResponseWriter, r *http.
 		Title string `json:"title"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
 	if req.PetID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing pet_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
 		return
 	}
 
@@ -51,34 +53,48 @@ func (h *ConversationHandler) CreateConversation(w http.ResponseWriter, r *http.
 	}
 
 	if err := h.convRepo.CreateConversation(&conv); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
+
+	l.Info("Conversation created",
+		"conversation_id", conv.ConversationID,
+		"user_id", conv.UserID,
+		"pet_id", conv.PetID,
+		"title", conv.Title,
+	)
 
 	RespondJSON(w, http.StatusCreated, conv)
 }
 
 func (h *ConversationHandler) ListConversations(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	userID := middleware.GetUserID(r)
 	petID := r.URL.Query().Get("pet_id")
 	limitStr := r.URL.Query().Get("limit")
 
 	limit := 20
 	if limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-			limit = l
+		if lVal, err := strconv.Atoi(limitStr); err == nil && lVal > 0 {
+			limit = lVal
 		}
 	}
 
 	convs, err := h.convRepo.GetConversationsByUser(userID, petID, limit)
 	if err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
 	if convs == nil {
 		convs = []domain.Conversation{}
 	}
+
+	l.Debug("Listed conversations for user",
+		"user_id", userID,
+		"pet_id", petID,
+		"count", len(convs),
+	)
 
 	RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"conversations": convs,
@@ -87,24 +103,28 @@ func (h *ConversationHandler) ListConversations(w http.ResponseWriter, r *http.R
 }
 
 func (h *ConversationHandler) DeleteConversation(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	convID := r.PathValue("conversation_id")
 	if convID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing conversation_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing conversation_id", nil)
 		return
 	}
 
 	if err := h.convRepo.DeleteConversation(convID); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
+
+	l.Info("Conversation deleted", "conversation_id", convID)
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *ConversationHandler) GetMessages(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	convID := r.PathValue("conversation_id")
 	if convID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing conversation_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing conversation_id", nil)
 		return
 	}
 
@@ -112,20 +132,27 @@ func (h *ConversationHandler) GetMessages(w http.ResponseWriter, r *http.Request
 	beforeID := r.URL.Query().Get("before_id")
 	limit := 50
 	if limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-			limit = l
+		if lVal, err := strconv.Atoi(limitStr); err == nil && lVal > 0 {
+			limit = lVal
 		}
 	}
 
 	messages, err := h.convRepo.GetMessagesByConversation(convID, limit, beforeID)
 	if err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
 	if messages == nil {
 		messages = []domain.Message{}
 	}
+
+	l.Debug("Retrieved conversation messages",
+		"conversation_id", convID,
+		"limit", limit,
+		"before_id", beforeID,
+		"count", len(messages),
+	)
 
 	RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"messages": messages,
@@ -134,9 +161,10 @@ func (h *ConversationHandler) GetMessages(w http.ResponseWriter, r *http.Request
 }
 
 func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	convID := r.PathValue("conversation_id")
 	if convID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing conversation_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing conversation_id", nil)
 		return
 	}
 
@@ -144,7 +172,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 
 	conv, err := h.convRepo.GetConversationByID(convID)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Conversation not found")
+		RespondErrorWithLog(r, w, http.StatusNotFound, "Conversation not found", err)
 		return
 	}
 
@@ -152,7 +180,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		Content string `json:"content"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
@@ -168,7 +196,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		TokenCount:     len(body.Content) / 4,
 	}
 	if err := h.convRepo.InsertMessageTx(&userMsg); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
@@ -179,12 +207,19 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		RespondError(w, http.StatusInternalServerError, "Streaming unsupported")
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, "Streaming unsupported", nil)
 		return
 	}
 
 	assistantMsgID := fmt.Sprintf("msg_%d_a", time.Now().UnixNano())
 	nowStr := time.Now().Format(time.RFC3339)
+
+	l.Info("Started SSE message stream",
+		"conversation_id", convID,
+		"user_message_id", userMsgID,
+		"user_tokens", userMsg.TokenCount,
+		"assistant_message_id", assistantMsgID,
+	)
 
 	// Stream message_start
 	startData, _ := json.Marshal(map[string]string{
@@ -231,28 +266,42 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		TokenCount:     len(fullResponse) / 4,
 	}
 	_ = h.convRepo.InsertMessageTx(&assistantMsg)
+
+	l.Info("Completed SSE message stream",
+		"conversation_id", convID,
+		"assistant_message_id", assistantMsgID,
+		"assistant_tokens", assistantMsg.TokenCount,
+	)
 }
 
 func (h *ConversationHandler) GenerateAttachmentURL(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	convID := r.PathValue("conversation_id")
 	if convID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing conversation_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing conversation_id", nil)
 		return
 	}
 
 	var req struct {
-		Filename      string `json:"filename"`
-		MimeType      string `json:"mime_type"`
-		FileSizeByes  int64  `json:"file_size_bytes"`
+		Filename     string `json:"filename"`
+		MimeType     string `json:"mime_type"`
+		FileSizeByes int64  `json:"file_size_bytes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
 	attID := fmt.Sprintf("att_%d", time.Now().UnixNano())
 	uploadURL := fmt.Sprintf("https://pet-app-media.s3.amazonaws.com/uploads/%s?expires=1700000000", attID)
 	expiresAt := time.Now().Add(15 * time.Minute).Format(time.RFC3339)
+
+	l.Info("Generated attachment upload URL",
+		"conversation_id", convID,
+		"attachment_id", attID,
+		"filename", req.Filename,
+		"file_size_bytes", req.FileSizeByes,
+	)
 
 	RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"attachment_id": attID,

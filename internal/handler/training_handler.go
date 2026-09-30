@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"elephas/internal/domain"
+	"elephas/internal/logger"
 	"elephas/internal/repository"
 )
 
@@ -17,19 +18,21 @@ func NewTrainingHandler(trainingRepo *repository.TrainingRepository) *TrainingHa
 }
 
 func (h *TrainingHandler) PostTrainingSession(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
+
 	var ts domain.TrainingSession
 	if err := json.NewDecoder(r.Body).Decode(&ts); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
 	if ts.PetID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing petId")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing petId", nil)
 		return
 	}
 
 	if err := h.trainingRepo.CreateTrainingSession(&ts); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
@@ -44,6 +47,17 @@ func (h *TrainingHandler) PostTrainingSession(w http.ResponseWriter, r *http.Req
 		ts.ActualDurationSeconds,
 		ts.TargetDurationSeconds,
 		consecutiveCalm,
+	)
+
+	l.Info("Training session recorded",
+		"session_id", ts.ID,
+		"pet_id", ts.PetID,
+		"tool_type", ts.ToolType,
+		"outcome_rating", ts.OutcomeRating,
+		"actual_duration_seconds", ts.ActualDurationSeconds,
+		"target_duration_seconds", ts.TargetDurationSeconds,
+		"consecutive_calm", consecutiveCalm,
+		"next_suggested_duration_seconds", nextDuration,
 	)
 
 	resp := domain.TrainingSessionResponse{

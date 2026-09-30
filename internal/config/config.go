@@ -8,6 +8,8 @@ type Config struct {
 	Port        string
 	DatabaseURL string
 	JWTSecret   string
+	LogLevel    string
+	LogFormat   string
 }
 
 func LoadConfig() *Config {
@@ -26,9 +28,21 @@ func LoadConfig() *Config {
 		jwtSecret = "super-secret-dev-key"
 	}
 
+	logLevel := os.Getenv("LOG_LEVEL")
+	if logLevel == "" {
+		logLevel = "info"
+	}
+
+	logFormat := os.Getenv("LOG_FORMAT")
+	if logFormat == "" {
+		logFormat = "text"
+	}
+
 	return &Config{
 		Port:        port,
 		DatabaseURL: dbURL,
 		JWTSecret:   jwtSecret,
+		LogLevel:    logLevel,
+		LogFormat:   logFormat,
 	}
 }

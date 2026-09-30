@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"elephas/internal/domain"
+	"elephas/internal/logger"
 	"elephas/internal/repository"
 )
 
@@ -31,15 +32,16 @@ func NewAnalyticsHandler(
 }
 
 func (h *AnalyticsHandler) GetMetricsSummary(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	petID := r.PathValue("pet_id")
 	if petID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing pet_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
 		return
 	}
 
 	pet, err := h.petRepo.GetPetByID(petID)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Pet not found")
+		RespondErrorWithLog(r, w, http.StatusNotFound, "Pet not found", err)
 		return
 	}
 
@@ -70,6 +72,14 @@ func (h *AnalyticsHandler) GetMetricsSummary(w http.ResponseWriter, r *http.Requ
 	}
 	suggestedDuration := domain.CalculateAdaptiveDepartureDuration(lastOutcome, lastActual, targetDur, consecutiveCalm)
 
+	l.Debug("Generated metrics summary",
+		"pet_id", petID,
+		"streak_days", streak,
+		"weekly_fas", weeklyFAS,
+		"calm_success_rate", calmSuccessRate,
+		"suggested_duration_seconds", suggestedDuration,
+	)
+
 	resp := domain.MetricsSummaryResponse{
 		PetID:   pet.ID,
 		PetName: pet.Name,
@@ -91,9 +101,10 @@ func (h *AnalyticsHandler) GetMetricsSummary(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *AnalyticsHandler) GetFASTrend(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	petID := r.PathValue("pet_id")
 	if petID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing pet_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
 		return
 	}
 
@@ -107,11 +118,19 @@ func (h *AnalyticsHandler) GetFASTrend(w http.ResponseWriter, r *http.Request) {
 
 	checkIns, err := h.checkInRepo.GetCheckInsByPetID(petID, days)
 	if err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
 	trendDir, trendMsg, avgFAS := domain.EvaluateFASTrend(checkIns)
+
+	l.Debug("Evaluated FAS trend",
+		"pet_id", petID,
+		"timeframe_days", days,
+		"trend_direction", trendDir,
+		"average_fas", avgFAS,
+		"total_checkins", len(checkIns),
+	)
 
 	dataPoints := make([]domain.DailyCheckInPoint, 0, len(checkIns))
 	for _, ci := range checkIns {
@@ -140,21 +159,28 @@ func (h *AnalyticsHandler) GetFASTrend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AnalyticsHandler) GetTriggerFrequency(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	petID := r.PathValue("pet_id")
 	if petID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing pet_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
 		return
 	}
 
 	topTriggers, total, err := h.incidentRepo.GetTopTriggers(petID)
 	if err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
 	if topTriggers == nil {
 		topTriggers = []domain.TriggerFrequencyItem{}
 	}
+
+	l.Debug("Calculated trigger frequency",
+		"pet_id", petID,
+		"total_incidents", total,
+		"unique_triggers_count", len(topTriggers),
+	)
 
 	resp := domain.TriggerFrequencyResponse{
 		PetID:                petID,
@@ -166,15 +192,16 @@ func (h *AnalyticsHandler) GetTriggerFrequency(w http.ResponseWriter, r *http.Re
 }
 
 func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
 	petID := r.PathValue("pet_id")
 	if petID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing pet_id")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
 		return
 	}
 
 	pet, err := h.petRepo.GetPetByID(petID)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Pet not found")
+		RespondErrorWithLog(r, w, http.StatusNotFound, "Pet not found", err)
 		return
 	}
 
@@ -183,6 +210,14 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 
 	topTriggers, totalIncidents, _ := h.incidentRepo.GetTopTriggers(petID)
 	sessions, _ := h.trainingRepo.GetSessionsByPetID(petID)
+
+	l.Info("Generated clinical report",
+		"pet_id", petID,
+		"trend_direction", trendDir,
+		"total_checkins_30d", len(checkIns),
+		"total_incidents_30d", totalIncidents,
+		"total_sessions", len(sessions),
+	)
 
 	report := map[string]interface{}{
 		"generatedAt": time.Now().Format(time.RFC3339),

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"elephas/internal/domain"
+	"elephas/internal/logger"
 	"elephas/internal/repository"
 )
 
@@ -18,14 +19,16 @@ func NewCheckInHandler(checkInRepo *repository.CheckInRepository) *CheckInHandle
 }
 
 func (h *CheckInHandler) PostCheckIn(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
+
 	var ci domain.DailyCheckIn
 	if err := json.NewDecoder(r.Body).Decode(&ci); err != nil {
-		RespondError(w, http.StatusBadRequest, "Invalid JSON body")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
 	}
 
 	if ci.PetID == "" {
-		RespondError(w, http.StatusBadRequest, "Missing petId")
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing petId", nil)
 		return
 	}
 
@@ -34,9 +37,18 @@ func (h *CheckInHandler) PostCheckIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.checkInRepo.UpsertCheckIn(&ci); err != nil {
-		RespondError(w, http.StatusInternalServerError, err.Error())
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
+
+	l.Info("Daily check-in recorded",
+		"pet_id", ci.PetID,
+		"check_in_date", ci.CheckInDate,
+		"fas_score", ci.FASScore,
+		"exercise_minutes", ci.ExerciseMinutes,
+		"mental_enrichment_minutes", ci.MentalEnrichmentMinutes,
+		"sleep_quality", ci.SleepQuality,
+	)
 
 	RespondJSON(w, http.StatusCreated, ci)
 }

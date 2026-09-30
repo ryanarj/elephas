@@ -10,6 +10,8 @@ func TestLoadConfig(t *testing.T) {
 		os.Unsetenv("PORT")
 		os.Unsetenv("DATABASE_URL")
 		os.Unsetenv("JWT_SECRET")
+		os.Unsetenv("LOG_LEVEL")
+		os.Unsetenv("LOG_FORMAT")
 
 		cfg := LoadConfig()
 		if cfg.Port != "8080" {
@@ -21,16 +23,26 @@ func TestLoadConfig(t *testing.T) {
 		if cfg.DatabaseURL == "" {
 			t.Errorf("Expected default DatabaseURL, got empty")
 		}
+		if cfg.LogLevel != "info" {
+			t.Errorf("Expected default LogLevel 'info', got '%s'", cfg.LogLevel)
+		}
+		if cfg.LogFormat != "text" {
+			t.Errorf("Expected default LogFormat 'text', got '%s'", cfg.LogFormat)
+		}
 	})
 
 	t.Run("environment variable overrides", func(t *testing.T) {
 		os.Setenv("PORT", "9090")
 		os.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test_db")
 		os.Setenv("JWT_SECRET", "custom-secret")
+		os.Setenv("LOG_LEVEL", "debug")
+		os.Setenv("LOG_FORMAT", "json")
 		defer func() {
 			os.Unsetenv("PORT")
 			os.Unsetenv("DATABASE_URL")
 			os.Unsetenv("JWT_SECRET")
+			os.Unsetenv("LOG_LEVEL")
+			os.Unsetenv("LOG_FORMAT")
 		}()
 
 		cfg := LoadConfig()
@@ -42,6 +54,12 @@ func TestLoadConfig(t *testing.T) {
 		}
 		if cfg.JWTSecret != "custom-secret" {
 			t.Errorf("Expected JWTSecret 'custom-secret', got '%s'", cfg.JWTSecret)
+		}
+		if cfg.LogLevel != "debug" {
+			t.Errorf("Expected LogLevel 'debug', got '%s'", cfg.LogLevel)
+		}
+		if cfg.LogFormat != "json" {
+			t.Errorf("Expected LogFormat 'json', got '%s'", cfg.LogFormat)
 		}
 	})
 }

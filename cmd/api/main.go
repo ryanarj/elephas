@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,24 +11,32 @@ import (
 
 	"elephas/internal/config"
 	"elephas/internal/database"
+	"elephas/internal/logger"
 	"elephas/internal/server"
 )
 
 func main() {
 	cfg := config.LoadConfig()
+	l := logger.Init(cfg.LogLevel, cfg.LogFormat)
 
-	log.Println("Connecting to database...")
+	l.Info("Starting TheraPet Backend API",
+		"port", cfg.Port,
+		"log_level", cfg.LogLevel,
+		"log_format", cfg.LogFormat,
+	)
+
+	l.Info("Connecting to database...")
 	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
-		log.Printf("Warning: Database connection failed: %v. Running in mock/standalone mode if DB unavailable.\n", err)
+		l.Warn("Database connection failed. Running in mock/standalone mode if DB unavailable", "error", err)
 	} else {
 		defer db.Close()
-		log.Println("Database connection established.")
+		l.Info("Database connection established successfully")
 	}
 
 	handlerStack := server.NewRouter(db)
 
-	server := &http.Server{
+	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
 		Handler:      handlerStack,
 		ReadTimeout:  15 * time.Second,
@@ -38,9 +45,10 @@ func main() {
 
 	// Server startup in background goroutine
 	go func() {
-		log.Printf("TheraPet Backend API listening on port %s...\n", cfg.Port)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Server failed: %v", err)
+		l.Info("TheraPet Backend API listening", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			l.Error("Server failed to listen and serve", "error", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -49,13 +57,14 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 
-	log.Println("Shutting down server gracefully...")
+	l.Info("Shutting down server gracefully...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("Server forced shutdown: %v", err)
+	if err := srv.Shutdown(ctx); err != nil {
+		l.Error("Server forced shutdown", "error", err)
+		os.Exit(1)
 	}
 
-	log.Println("Server stopped clean.")
+	l.Info("Server stopped clean")
 }
