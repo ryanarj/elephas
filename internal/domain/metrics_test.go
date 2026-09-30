@@ -9,9 +9,9 @@ func TestCalculateStreak(t *testing.T) {
 	refTime, _ := time.Parse("2006-01-02", "2026-09-26")
 
 	tests := []struct {
-		name       string
-		dates      []string
-		expected   int
+		name     string
+		dates    []string
+		expected int
 	}{
 		{
 			name:     "Empty check-ins",
@@ -55,6 +55,21 @@ func TestCalculateStreak(t *testing.T) {
 	}
 }
 
+func TestCalculateAverageFAS(t *testing.T) {
+	if got := CalculateAverageFAS(nil); got != 0.0 {
+		t.Errorf("Expected 0.0 for nil check-ins, got %f", got)
+	}
+
+	checkIns := []DailyCheckIn{
+		{FASScore: 2},
+		{FASScore: 3},
+		{FASScore: 4},
+	}
+	if got := CalculateAverageFAS(checkIns); got != 3.0 {
+		t.Errorf("Expected 3.0 for avg FAS, got %f", got)
+	}
+}
+
 func TestCalculateAdaptiveDepartureDuration(t *testing.T) {
 	// Distressed case
 	got := CalculateAdaptiveDepartureDuration(OutcomeDistressed, 40, 60, 0)
@@ -82,9 +97,26 @@ func TestCalculateAdaptiveDepartureDuration(t *testing.T) {
 	if gotNormal != 30 {
 		t.Errorf("Normal calm duration = %v, want 30", gotNormal)
 	}
+
+	// Target duration <= 0
+	if gotZero := CalculateAdaptiveDepartureDuration(OutcomeAlert, 0, 0, 0); gotZero != 15 {
+		t.Errorf("Expected 15 for zero target, got %d", gotZero)
+	}
 }
 
 func TestEvaluateFASTrend(t *testing.T) {
+	// Empty check-ins
+	dirEmpty, _, avgEmpty := EvaluateFASTrend(nil)
+	if dirEmpty != "stable" || avgEmpty != 0.0 {
+		t.Errorf("Expected stable for empty check-ins")
+	}
+
+	// Single check-in
+	dirSingle, _, avgSingle := EvaluateFASTrend([]DailyCheckIn{{FASScore: 3}})
+	if dirSingle != "stable" || avgSingle != 3.0 {
+		t.Errorf("Expected stable for single check-in")
+	}
+
 	// Improving trend: first half higher FAS, second half lower FAS
 	checkIns := []DailyCheckIn{
 		{FASScore: 4},
@@ -98,5 +130,61 @@ func TestEvaluateFASTrend(t *testing.T) {
 	}
 	if avg != 2.5 {
 		t.Errorf("EvaluateFASTrend() avg = %v, want 2.5", avg)
+	}
+
+	// Elevated trend: first half lower FAS, second half higher FAS
+	elevatedCheckIns := []DailyCheckIn{
+		{FASScore: 1},
+		{FASScore: 1},
+		{FASScore: 4},
+		{FASScore: 4},
+	}
+	dirElevated, _, _ := EvaluateFASTrend(elevatedCheckIns)
+	if dirElevated != "elevated" {
+		t.Errorf("EvaluateFASTrend() dir = %v, want elevated", dirElevated)
+	}
+
+	// Stable trend: negligible difference between halves
+	stableCheckIns := []DailyCheckIn{
+		{FASScore: 2},
+		{FASScore: 2},
+		{FASScore: 2},
+		{FASScore: 2},
+	}
+	dirStable, _, _ := EvaluateFASTrend(stableCheckIns)
+	if dirStable != "stable" {
+		t.Errorf("EvaluateFASTrend() dir = %v, want stable", dirStable)
+	}
+}
+
+func TestCalculateCalmSuccessRate(t *testing.T) {
+	if got := CalculateCalmSuccessRate(nil); got != 0.0 {
+		t.Errorf("Expected 0.0 for nil sessions, got %f", got)
+	}
+
+	sessions := []TrainingSession{
+		{OutcomeRating: OutcomeCalm},
+		{OutcomeRating: OutcomeAlert},
+		{OutcomeRating: OutcomeCalm},
+		{OutcomeRating: OutcomeDistressed},
+	}
+	// 2/4 = 50.0%
+	if got := CalculateCalmSuccessRate(sessions); got != 50.0 {
+		t.Errorf("Expected 50.0, got %f", got)
+	}
+}
+
+func TestCalculateConsecutiveCalmDepartures(t *testing.T) {
+	sessions := []TrainingSession{
+		{ToolType: ToolDeparture, OutcomeRating: OutcomeCalm},
+		{ToolType: ToolDeparture, OutcomeRating: OutcomeCalm},
+		{ToolType: ToolSoundDesensitization, OutcomeRating: OutcomeAlert}, // Ignored because toolType != departure
+		{ToolType: ToolDeparture, OutcomeRating: OutcomeCalm},
+		{ToolType: ToolDeparture, OutcomeRating: OutcomeDistressed}, // Breaks the streak
+		{ToolType: ToolDeparture, OutcomeRating: OutcomeCalm},
+	}
+
+	if got := CalculateConsecutiveCalmDepartures(sessions); got != 3 {
+		t.Errorf("Expected 3 consecutive calm departures, got %d", got)
 	}
 }
