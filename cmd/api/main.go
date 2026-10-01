@@ -12,6 +12,7 @@ import (
 	"elephas/internal/config"
 	"elephas/internal/database"
 	"elephas/internal/logger"
+	"elephas/internal/repository"
 	"elephas/internal/server"
 )
 
@@ -34,7 +35,17 @@ func main() {
 		l.Info("Database connection established successfully")
 	}
 
-	handlerStack := server.NewRouter(db)
+	handlerStack := server.NewRouterWithOptions(db, server.RouterOptions{
+		PetRepo:         repository.NewPetRepository(db),
+		CheckInRepo:     repository.NewCheckInRepository(db),
+		IncidentRepo:    repository.NewIncidentRepository(db),
+		TrainingRepo:    repository.NewTrainingRepository(db),
+		ConvRepo:        repository.NewConversationRepository(db),
+		MemoryRepo:      repository.NewMemoryRepository(db),
+		MetricsUser:     cfg.MetricsUser,
+		MetricsPassword: cfg.MetricsPassword,
+		MetricsPath:     cfg.MetricsPath,
+	})
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,

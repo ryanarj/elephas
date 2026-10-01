@@ -75,3 +75,59 @@ func TestRouter_RequestIDHeader(t *testing.T) {
 		t.Fatalf("Expected X-Request-ID header to be present in response")
 	}
 }
+
+func TestRouter_MetricsEndpoint_Default(t *testing.T) {
+	db, _, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	router := NewRouter(db)
+	req := httptest.NewRequest("GET", "/metrics", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Expected status 200, got %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+	if body == "" {
+		t.Fatalf("Expected non-empty body from /metrics")
+	}
+}
+
+func TestRouter_MetricsEndpoint_BasicAuth(t *testing.T) {
+	db, _, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	router := NewRouterWithOptions(db, RouterOptions{
+		MetricsUser:     "prometheus",
+		MetricsPassword: "cloud-password",
+	})
+
+	// 1. Unauthenticated request
+	reqUnauth := httptest.NewRequest("GET", "/metrics", nil)
+	recUnauth := httptest.NewRecorder()
+	router.ServeHTTP(recUnauth, reqUnauth)
+
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("Expected status 401 for unauthenticated /metrics, got %d", recUnauth.Code)
+	}
+
+	// 2. Authenticated request
+	reqAuth := httptest.NewRequest("GET", "/metrics", nil)
+	reqAuth.SetBasicAuth("prometheus", "cloud-password")
+	recAuth := httptest.NewRecorder()
+	router.ServeHTTP(recAuth, reqAuth)
+
+	if recAuth.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 for authenticated /metrics, got %d", recAuth.Code)
+	}
+}
+

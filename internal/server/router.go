@@ -5,17 +5,22 @@ import (
 	"net/http"
 
 	"elephas/internal/handler"
+	"elephas/internal/metrics"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
 )
 
 type RouterOptions struct {
-	PetRepo      *repository.PetRepository
-	CheckInRepo  *repository.CheckInRepository
-	IncidentRepo *repository.IncidentRepository
-	TrainingRepo *repository.TrainingRepository
-	ConvRepo     *repository.ConversationRepository
-	MemoryRepo   *repository.MemoryRepository
+	PetRepo         *repository.PetRepository
+	CheckInRepo     *repository.CheckInRepository
+	IncidentRepo    *repository.IncidentRepository
+	TrainingRepo    *repository.TrainingRepository
+	ConvRepo        *repository.ConversationRepository
+	MemoryRepo      *repository.MemoryRepository
+	Metrics         *metrics.Metrics
+	MetricsUser     string
+	MetricsPassword string
+	MetricsPath     string
 }
 
 func NewRouter(db *sql.DB) http.Handler {
@@ -30,6 +35,14 @@ func NewRouter(db *sql.DB) http.Handler {
 }
 
 func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
+	m := opts.Metrics
+	if m == nil {
+		m = metrics.NewMetrics()
+	}
+	if db != nil {
+		m.RegisterDBStats(db)
+	}
+
 	petHandler := handler.NewPetHandler(opts.PetRepo)
 	checkInHandler := handler.NewCheckInHandler(opts.CheckInRepo)
 	incidentHandler := handler.NewIncidentHandler(opts.IncidentRepo)
@@ -39,6 +52,13 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	memoryHandler := handler.NewMemoryHandler(opts.MemoryRepo)
 
 	mux := http.NewServeMux()
+
+	// Metrics endpoint
+	metricsPath := opts.MetricsPath
+	if metricsPath == "" {
+		metricsPath = "/metrics"
+	}
+	mux.Handle("GET "+metricsPath, m.MetricsHandler(opts.MetricsUser, opts.MetricsPassword))
 
 	// Health check
 	mux.HandleFunc("GET /health", handler.HealthCheckHandler(db))
@@ -74,11 +94,12 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("DELETE /v1/memories/{memory_id}", memoryHandler.DeleteMemory)
 
 	// Middleware pipeline:
-	// Incoming -> RequestID -> Logging -> Recovery -> Auth -> Handlers
+	// Incoming -> RequestID -> Metrics -> Logging -> Recovery -> Auth -> Handlers
 	var handler http.Handler = mux
 	handler = middleware.AuthMiddleware(handler)
-	handler = middleware.RecoveryMiddleware(handler)
+	handler = middleware.RecoveryMiddlewareWithMetrics(m)(handler)
 	handler = middleware.LoggingMiddleware(nil)(handler)
+	handler = middleware.MetricsMiddleware(m, metricsPath)(handler)
 	handler = middleware.RequestIDMiddleware(handler)
 
 	return handler

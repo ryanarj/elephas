@@ -5,11 +5,14 @@ import (
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	JWTSecret   string
-	LogLevel    string
-	LogFormat   string
+	Port            string
+	DatabaseURL     string
+	JWTSecret       string
+	LogLevel        string
+	LogFormat       string
+	MetricsUser     string
+	MetricsPassword string
+	MetricsPath     string
 }
 
 func LoadConfig() *Config {
@@ -38,11 +41,21 @@ func LoadConfig() *Config {
 		logFormat = "text"
 	}
 
+	metricsUser := os.Getenv("METRICS_USER")
+	metricsPassword := os.Getenv("METRICS_PASSWORD")
+	metricsPath := os.Getenv("METRICS_PATH")
+	if metricsPath == "" {
+		metricsPath = "/metrics"
+	}
+
 	return &Config{
-		Port:        port,
-		DatabaseURL: dbURL,
-		JWTSecret:   jwtSecret,
-		LogLevel:    logLevel,
-		LogFormat:   logFormat,
+		Port:            port,
+		DatabaseURL:     dbURL,
+		JWTSecret:       jwtSecret,
+		LogLevel:        logLevel,
+		LogFormat:       logFormat,
+		MetricsUser:     metricsUser,
+		MetricsPassword: metricsPassword,
+		MetricsPath:     metricsPath,
 	}
 }

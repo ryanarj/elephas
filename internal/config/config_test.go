@@ -12,6 +12,9 @@ func TestLoadConfig(t *testing.T) {
 		os.Unsetenv("JWT_SECRET")
 		os.Unsetenv("LOG_LEVEL")
 		os.Unsetenv("LOG_FORMAT")
+		os.Unsetenv("METRICS_USER")
+		os.Unsetenv("METRICS_PASSWORD")
+		os.Unsetenv("METRICS_PATH")
 
 		cfg := LoadConfig()
 		if cfg.Port != "8080" {
@@ -29,6 +32,15 @@ func TestLoadConfig(t *testing.T) {
 		if cfg.LogFormat != "text" {
 			t.Errorf("Expected default LogFormat 'text', got '%s'", cfg.LogFormat)
 		}
+		if cfg.MetricsUser != "" {
+			t.Errorf("Expected empty default MetricsUser, got '%s'", cfg.MetricsUser)
+		}
+		if cfg.MetricsPassword != "" {
+			t.Errorf("Expected empty default MetricsPassword, got '%s'", cfg.MetricsPassword)
+		}
+		if cfg.MetricsPath != "/metrics" {
+			t.Errorf("Expected default MetricsPath '/metrics', got '%s'", cfg.MetricsPath)
+		}
 	})
 
 	t.Run("environment variable overrides", func(t *testing.T) {
@@ -37,12 +49,18 @@ func TestLoadConfig(t *testing.T) {
 		os.Setenv("JWT_SECRET", "custom-secret")
 		os.Setenv("LOG_LEVEL", "debug")
 		os.Setenv("LOG_FORMAT", "json")
+		os.Setenv("METRICS_USER", "grafana_user")
+		os.Setenv("METRICS_PASSWORD", "grafana_pass")
+		os.Setenv("METRICS_PATH", "/custom-metrics")
 		defer func() {
 			os.Unsetenv("PORT")
 			os.Unsetenv("DATABASE_URL")
 			os.Unsetenv("JWT_SECRET")
 			os.Unsetenv("LOG_LEVEL")
 			os.Unsetenv("LOG_FORMAT")
+			os.Unsetenv("METRICS_USER")
+			os.Unsetenv("METRICS_PASSWORD")
+			os.Unsetenv("METRICS_PATH")
 		}()
 
 		cfg := LoadConfig()
@@ -60,6 +78,15 @@ func TestLoadConfig(t *testing.T) {
 		}
 		if cfg.LogFormat != "json" {
 			t.Errorf("Expected LogFormat 'json', got '%s'", cfg.LogFormat)
+		}
+		if cfg.MetricsUser != "grafana_user" {
+			t.Errorf("Expected MetricsUser 'grafana_user', got '%s'", cfg.MetricsUser)
+		}
+		if cfg.MetricsPassword != "grafana_pass" {
+			t.Errorf("Expected MetricsPassword 'grafana_pass', got '%s'", cfg.MetricsPassword)
+		}
+		if cfg.MetricsPath != "/custom-metrics" {
+			t.Errorf("Expected MetricsPath '/custom-metrics', got '%s'", cfg.MetricsPath)
 		}
 	})
 }
