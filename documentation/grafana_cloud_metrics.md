@@ -33,7 +33,29 @@ If neither `METRICS_USER` nor `METRICS_PASSWORD` is configured, `/metrics` is un
 
 ---
 
-## 3. Scraper Configuration Examples
+## 3. Ready-to-Use Grafana Dashboard (`monitoring/grafana_dashboard.json`)
+
+A complete pre-built dashboard is located in [`monitoring/grafana_dashboard.json`](file:///Users/ryanarj/iosApps/elephas/monitoring/grafana_dashboard.json).
+
+### How to Import into Grafana Cloud / Grafana OSS:
+1. Log in to your **Grafana** instance or **Grafana Cloud**.
+2. In the left-hand navigation sidebar, click **Dashboards** > **New** > **Import**.
+3. Either:
+   - Click **Upload dashboard JSON file** and select [`monitoring/grafana_dashboard.json`](file:///Users/ryanarj/iosApps/elephas/monitoring/grafana_dashboard.json), or
+   - Copy and paste the JSON contents directly into the text box.
+4. Select your Prometheus data source from the dropdown when prompted (`DS_PROMETHEUS`).
+5. Click **Import**.
+
+The imported dashboard includes:
+- **Instant Golden Signal Stat Cards**: Current RPS, Error Rate %, p95 Latency, In-Flight Requests, DB Pool Saturation %, and Recovered Panics count.
+- **Traffic Graphs**: Matched route pattern breakdowns, HTTP method splits, and response code distributions (`2xx`, `3xx`, `4xx`, `5xx`).
+- **Latency Distribution Curves**: Visualized p50, p95, and p99 percentile timeseries.
+- **Database Connection Pool Telemetry**: Max Open vs. Active vs. Idle connections, alongside connection acquisition wait latency.
+- **Go Runtime Panels**: Goroutines count, OS threads, heap memory, RSS, and GC pause timeseries.
+
+---
+
+## 4. Scraper Configuration Examples
 
 ### 3.1 Grafana Alloy Configuration
 
