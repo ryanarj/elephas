@@ -73,14 +73,14 @@ func TestCreatePet(t *testing.T) {
 
 		mock.ExpectQuery(regexp.QuoteMeta(`
 			INSERT INTO pet_profiles (
-				id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+				id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
 			RETURNING id, created_at, updated_at
 		`)).
 			WithArgs(
 				pet.ID, pet.UserID, pet.Name, pet.Species, pet.Breed,
-				pet.BirthDate, pet.Age, pet.WeightLbs, pet.IsRescue,
+				pet.BirthDate, pet.AdoptionDate, pet.Age, pet.WeightLbs, pet.IsRescue,
 				pet.BaselineFAS, pet.DunbarBiteLevel, sqlmock.AnyArg(), pet.Notes,
 			).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
@@ -124,14 +124,14 @@ func TestCreatePet(t *testing.T) {
 
 		mock.ExpectQuery(regexp.QuoteMeta(`
 			INSERT INTO pet_profiles (
-				user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+				user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
 			RETURNING id, created_at, updated_at
 		`)).
 			WithArgs(
 				pet.UserID, pet.Name, pet.Species, pet.Breed,
-				pet.BirthDate, pet.Age, pet.WeightLbs, pet.IsRescue,
+				pet.BirthDate, pet.AdoptionDate, pet.Age, pet.WeightLbs, pet.IsRescue,
 				pet.BaselineFAS, pet.DunbarBiteLevel, sqlmock.AnyArg(), pet.Notes,
 			).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
@@ -164,19 +164,19 @@ func TestGetPetByID(t *testing.T) {
 		petID := "103C8776-7B41-4ECB-A3E4-FC032EB1D743"
 
 		cols := []string{
-			"id", "user_id", "name", "species", "breed", "birth_date", "age",
+			"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 			"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 			"known_behaviors", "notes", "created_at", "updated_at",
 		}
 
 		mock.ExpectQuery(regexp.QuoteMeta(`
-			SELECT id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+			SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			FROM pet_profiles
 			WHERE id = $1
 		`)).
 			WithArgs(petID).
 			WillReturnRows(sqlmock.NewRows(cols).AddRow(
-				petID, "usr_123", "Luna", "Dog", "Golden Retriever", "2020-05-10", 4,
+				petID, "usr_123", "Luna", "Dog", "Golden Retriever", "2020-05-10", nil, 4,
 				45.0, true, 2, 0, []byte(`["separation anxiety"]`), "Gentle", now, now,
 			))
 
@@ -207,7 +207,7 @@ func TestGetPetByID(t *testing.T) {
 		petID := "non-existent-id"
 
 		mock.ExpectQuery(regexp.QuoteMeta(`
-			SELECT id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+			SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			FROM pet_profiles
 			WHERE id = $1
 		`)).
@@ -243,21 +243,21 @@ func TestListPetsByUser(t *testing.T) {
 	userID := "usr_123"
 
 	cols := []string{
-		"id", "user_id", "name", "species", "breed", "birth_date", "age",
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 		"known_behaviors", "notes", "created_at", "updated_at",
 	}
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+		SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 		FROM pet_profiles
 		WHERE user_id = $1
 		ORDER BY created_at DESC
 	`)).
 		WithArgs(userID).
 		WillReturnRows(sqlmock.NewRows(cols).
-			AddRow("id-1", userID, "Luna", "Dog", "Lab", nil, nil, 50.0, true, 2, 0, []byte("[]"), "", now, now).
-			AddRow("id-2", userID, "Bella", "Cat", "Domestic", nil, nil, 8.0, false, 1, 0, []byte("[]"), "", now, now))
+			AddRow("id-1", userID, "Luna", "Dog", "Lab", nil, nil, nil, 50.0, true, 2, 0, []byte("[]"), "", now, now).
+			AddRow("id-2", userID, "Bella", "Cat", "Domestic", nil, nil, nil, 8.0, false, 1, 0, []byte("[]"), "", now, now))
 
 	pets, err := repo.ListPetsByUser(userID)
 	if err != nil {

@@ -78,7 +78,7 @@ func TestCreatePet(t *testing.T) {
 
 		now := time.Now()
 		mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO pet_profiles`)).
-			WithArgs("usr_99XBYZ000000000000000000", "Luna", domain.SpeciesDog, "Golden", nil, nil, 50.0, true, 2, 0, sqlmock.AnyArg(), "").
+			WithArgs("usr_99XBYZ000000000000000000", "Luna", domain.SpeciesDog, "Golden", nil, nil, nil, 50.0, true, 2, 0, sqlmock.AnyArg(), "").
 			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
 				AddRow("pet-uuid-1", now, now))
 
@@ -155,7 +155,7 @@ func TestCreatePet(t *testing.T) {
 
 func TestListPets(t *testing.T) {
 	cols := []string{
-		"id", "user_id", "name", "species", "breed", "birth_date", "age",
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 		"known_behaviors", "notes", "created_at", "updated_at",
 	}
@@ -174,7 +174,7 @@ func TestListPets(t *testing.T) {
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, user_id, name, species, breed`)).
 			WithArgs("usr_99XBYZ000000000000000000").
 			WillReturnRows(sqlmock.NewRows(cols).
-				AddRow("pet-1", "usr_99XBYZ000000000000000000", "Luna", "Dog", "Lab", nil, nil, 40.0, true, 2, 0, []byte("[]"), "", now, now))
+				AddRow("pet-1", "usr_99XBYZ000000000000000000", "Luna", "Dog", "Lab", nil, nil, nil, 40.0, true, 2, 0, []byte("[]"), "", now, now))
 
 		req := httptest.NewRequest("GET", "/v1/pets", nil)
 		rec := httptest.NewRecorder()
@@ -252,7 +252,7 @@ func TestListPets(t *testing.T) {
 
 func TestGetPet(t *testing.T) {
 	cols := []string{
-		"id", "user_id", "name", "species", "breed", "birth_date", "age",
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 		"known_behaviors", "notes", "created_at", "updated_at",
 	}
@@ -273,7 +273,7 @@ func TestGetPet(t *testing.T) {
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, user_id, name, species, breed`)).
 			WithArgs("pet-123").
 			WillReturnRows(sqlmock.NewRows(cols).
-				AddRow("pet-123", "usr_1", "Luna", "Dog", "Retriever", "2020-01-01", 4, 45.0, true, 2, 0, []byte("[]"), "Notes", now, now))
+				AddRow("pet-123", "usr_1", "Luna", "Dog", "Retriever", "2020-01-01", nil, 4, 45.0, true, 2, 0, []byte("[]"), "Notes", now, now))
 
 		req := httptest.NewRequest("GET", "/v1/pets/pet-123", nil)
 		rec := httptest.NewRecorder()

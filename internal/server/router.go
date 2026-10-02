@@ -17,6 +17,7 @@ type RouterOptions struct {
 	TrainingRepo    *repository.TrainingRepository
 	ConvRepo        *repository.ConversationRepository
 	MemoryRepo      *repository.MemoryRepository
+	LifetimeRepo    *repository.LifetimeRepository
 	Metrics         *metrics.Metrics
 	MetricsUser     string
 	MetricsPassword string
@@ -31,6 +32,7 @@ func NewRouter(db *sql.DB) http.Handler {
 		TrainingRepo: repository.NewTrainingRepository(db),
 		ConvRepo:     repository.NewConversationRepository(db),
 		MemoryRepo:   repository.NewMemoryRepository(db),
+		LifetimeRepo: repository.NewLifetimeRepository(db),
 	})
 }
 
@@ -48,7 +50,13 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	incidentHandler := handler.NewIncidentHandler(opts.IncidentRepo)
 	trainingHandler := handler.NewTrainingHandler(opts.TrainingRepo)
 	analyticsHandler := handler.NewAnalyticsHandler(opts.PetRepo, opts.CheckInRepo, opts.IncidentRepo, opts.TrainingRepo)
-	convHandler := handler.NewConversationHandler(opts.ConvRepo, opts.MemoryRepo)
+	lifetimeRepo := opts.LifetimeRepo
+	if lifetimeRepo == nil && db != nil {
+		lifetimeRepo = repository.NewLifetimeRepository(db)
+	}
+	lifetimeHandler := handler.NewLifetimeHandler(opts.PetRepo, lifetimeRepo, opts.CheckInRepo)
+	convHandler := handler.NewConversationHandler(opts.ConvRepo, opts.MemoryRepo).
+		WithLifetime(opts.PetRepo, lifetimeRepo)
 	memoryHandler := handler.NewMemoryHandler(opts.MemoryRepo)
 
 	mux := http.NewServeMux()
@@ -79,6 +87,12 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/analytics/fas-trend", analyticsHandler.GetFASTrend)
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/analytics/trigger-frequency", analyticsHandler.GetTriggerFrequency)
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/clinical-report", analyticsHandler.GetClinicalReport)
+
+	// Lifetime Experience Endpoints
+	mux.HandleFunc("GET /api/v1/pets/{pet_id}/lifetime/summary", lifetimeHandler.GetLifetimeSummary)
+	mux.HandleFunc("GET /api/v1/pets/{pet_id}/lifetime/badges", lifetimeHandler.GetLifetimeBadges)
+	mux.HandleFunc("POST /api/v1/pets/{pet_id}/lifetime/badges/{badge_id}/unlock", lifetimeHandler.UnlockBadge)
+	mux.HandleFunc("GET /api/v1/pets/{pet_id}/lifetime/timeline", lifetimeHandler.GetLifetimeTimeline)
 
 	// Conversations & SSE Messages Endpoints
 	mux.HandleFunc("POST /v1/conversations", convHandler.CreateConversation)

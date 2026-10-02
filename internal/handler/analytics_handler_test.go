@@ -35,7 +35,7 @@ func setupAnalyticsHandler(db *sql.DB) (*AnalyticsHandler, *http.ServeMux) {
 func TestGetMetricsSummary(t *testing.T) {
 	now := time.Now()
 	petCols := []string{
-		"id", "user_id", "name", "species", "breed", "birth_date", "age",
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 		"known_behaviors", "notes", "created_at", "updated_at",
 	}
@@ -63,7 +63,7 @@ func TestGetMetricsSummary(t *testing.T) {
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, user_id, name, species, breed`)).
 			WithArgs("pet-123").
 			WillReturnRows(sqlmock.NewRows(petCols).
-				AddRow("pet-123", "usr_1", "Luna", "Dog", "Lab", nil, nil, 40.0, true, 2, 3, []byte("[]"), "", now, now))
+				AddRow("pet-123", "usr_1", "Luna", "Dog", "Lab", nil, nil, nil, 40.0, true, 2, 3, []byte("[]"), "", now, now))
 
 		// 2. GetCheckInDatesDescending
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT check_in_date FROM daily_check_ins WHERE pet_id = $1 ORDER BY check_in_date DESC`)).
@@ -361,7 +361,7 @@ func TestGetTriggerFrequency(t *testing.T) {
 func TestGetClinicalReport(t *testing.T) {
 	now := time.Now()
 	petCols := []string{
-		"id", "user_id", "name", "species", "breed", "birth_date", "age",
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
 		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
 		"known_behaviors", "notes", "created_at", "updated_at",
 	}
@@ -390,7 +390,7 @@ func TestGetClinicalReport(t *testing.T) {
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, user_id, name, species, breed`)).
 			WithArgs("pet-123").
 			WillReturnRows(sqlmock.NewRows(petCols).
-				AddRow("pet-123", "usr_1", "Luna", "Dog", "Lab", nil, nil, 40.0, true, 2, 0, []byte("[]"), "", now, now))
+				AddRow("pet-123", "usr_1", "Luna", "Dog", "Lab", nil, nil, nil, 40.0, true, 2, 0, []byte("[]"), "", now, now))
 
 		// 2. 30-day check-ins
 		mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, pet_id, check_in_date`)).

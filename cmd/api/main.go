@@ -33,6 +33,12 @@ func main() {
 	} else {
 		defer db.Close()
 		l.Info("Database connection established successfully")
+
+		if err := database.RunMigrations(db, "migrations"); err != nil {
+			l.Warn("Automatic database migration warning", "error", err)
+		} else {
+			l.Info("Database migrations verified and up to date")
+		}
 	}
 
 	handlerStack := server.NewRouterWithOptions(db, server.RouterOptions{
@@ -42,6 +48,7 @@ func main() {
 		TrainingRepo:    repository.NewTrainingRepository(db),
 		ConvRepo:        repository.NewConversationRepository(db),
 		MemoryRepo:      repository.NewMemoryRepository(db),
+		LifetimeRepo:    repository.NewLifetimeRepository(db),
 		MetricsUser:     cfg.MetricsUser,
 		MetricsPassword: cfg.MetricsPassword,
 		MetricsPath:     cfg.MetricsPath,

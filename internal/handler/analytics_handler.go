@@ -109,9 +109,12 @@ func (h *AnalyticsHandler) GetFASTrend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	daysStr := r.URL.Query().Get("days")
+	rangeParam := r.URL.Query().Get("range")
 	days := 30
-	if daysStr != "" {
-		if d, err := strconv.Atoi(daysStr); err == nil && d > 0 {
+	if rangeParam == "lifetime" {
+		days = 0
+	} else if daysStr != "" {
+		if d, err := strconv.Atoi(daysStr); err == nil && d >= 0 {
 			days = d
 		}
 	}
@@ -211,6 +214,19 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 	topTriggers, totalIncidents, _ := h.incidentRepo.GetTopTriggers(petID)
 	sessions, _ := h.trainingRepo.GetSessionsByPetID(petID)
 
+	now := time.Now()
+	var birthDate time.Time
+	if pet.BirthDate != nil && *pet.BirthDate != "" {
+		if parsed, err := time.Parse("2006-01-02", *pet.BirthDate); err == nil {
+			birthDate = parsed
+		}
+	}
+	if birthDate.IsZero() {
+		birthDate = pet.CreatedAt
+	}
+	lifeStage := domain.CalculateLifeStage(birthDate, pet.Species, pet.WeightLbs, now)
+	humanAge := domain.CalculateHumanAge(birthDate, pet.Species, pet.WeightLbs, now)
+
 	l.Info("Generated clinical report",
 		"pet_id", petID,
 		"trend_direction", trendDir,
@@ -222,6 +238,12 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 	report := map[string]interface{}{
 		"generatedAt": time.Now().Format(time.RFC3339),
 		"petProfile":  pet,
+		"signalment": map[string]interface{}{
+			"lifeStage":          lifeStage.Title,
+			"lifeStageCode":      lifeStage.Code,
+			"humanAgeEquivalent": humanAge,
+			"isRescue":           pet.IsRescue,
+		},
 		"longitudinal30DaySummary": map[string]interface{}{
 			"averageFAS":     avgFAS,
 			"trendDirection": trendDir,

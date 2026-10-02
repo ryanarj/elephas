@@ -105,6 +105,7 @@ type PetProfile struct {
 	Species         Species   `json:"species"`
 	Breed           string    `json:"breed"`
 	BirthDate       *string   `json:"birth_date,omitempty"`
+	AdoptionDate    *string   `json:"adoption_date,omitempty"`
 	Age             *int      `json:"age,omitempty"`
 	WeightLbs       float64   `json:"weight_lbs"`
 	IsRescue        bool      `json:"is_rescue"`

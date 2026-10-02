@@ -14,8 +14,10 @@ import (
 )
 
 type ConversationHandler struct {
-	convRepo   *repository.ConversationRepository
-	memoryRepo *repository.MemoryRepository
+	convRepo     *repository.ConversationRepository
+	memoryRepo   *repository.MemoryRepository
+	petRepo      *repository.PetRepository
+	lifetimeRepo *repository.LifetimeRepository
 }
 
 func NewConversationHandler(convRepo *repository.ConversationRepository, memoryRepo *repository.MemoryRepository) *ConversationHandler {
@@ -23,6 +25,61 @@ func NewConversationHandler(convRepo *repository.ConversationRepository, memoryR
 		convRepo:   convRepo,
 		memoryRepo: memoryRepo,
 	}
+}
+
+func (h *ConversationHandler) WithLifetime(petRepo *repository.PetRepository, lifetimeRepo *repository.LifetimeRepository) *ConversationHandler {
+	h.petRepo = petRepo
+	h.lifetimeRepo = lifetimeRepo
+	return h
+}
+
+func (h *ConversationHandler) BuildLifetimePromptContext(petID string) string {
+	if h.petRepo == nil {
+		return ""
+	}
+	pet, err := h.petRepo.GetPetByID(petID)
+	if err != nil || pet == nil {
+		return ""
+	}
+
+	now := time.Now()
+	var birthDate time.Time
+	if pet.BirthDate != nil && *pet.BirthDate != "" {
+		if parsed, err := time.Parse("2006-01-02", *pet.BirthDate); err == nil {
+			birthDate = parsed
+		}
+	}
+	if birthDate.IsZero() {
+		birthDate = pet.CreatedAt
+	}
+
+	stage := domain.CalculateLifeStage(birthDate, pet.Species, pet.WeightLbs, now)
+	humanAge := domain.CalculateHumanAge(birthDate, pet.Species, pet.WeightLbs, now)
+
+	ctx := fmt.Sprintf("\n[Pet Clinical Signalment: %s, Species: %s, Life Stage: %s (%s), Equiv Human Age: %d yrs]",
+		pet.Name, pet.Species, stage.Title, stage.Code, humanAge)
+
+	if pet.IsRescue && h.lifetimeRepo != nil {
+		earliestDate, _ := h.lifetimeRepo.GetEarliestActivityDate(petID)
+		effectiveDate := earliestDate
+		if pet.AdoptionDate != nil && *pet.AdoptionDate != "" {
+			if parsed, err := time.Parse("2006-01-02", *pet.AdoptionDate); err == nil {
+				effectiveDate = parsed
+			}
+		}
+		if !effectiveDate.IsZero() {
+			phaseNum, phaseTitle, daysIn, _ := domain.CalculateRescuePhase(effectiveDate, now)
+			ctx += fmt.Sprintf("\n[Rescue Status: 3-3-3 Decompression Phase %d - %s, Day %d]", phaseNum, phaseTitle, daysIn)
+		}
+	}
+
+	if h.lifetimeRepo != nil {
+		xp, _ := h.lifetimeRepo.GetTotalHarmonyXP(petID)
+		harmony := domain.CalculateHarmonyProgress(xp)
+		ctx += fmt.Sprintf("\n[Bond Harmony: Level %d - %s (%d XP)]", harmony.Level, harmony.LevelTitle, harmony.TotalXP)
+	}
+
+	return ctx
 }
 
 func (h *ConversationHandler) CreateConversation(w http.ResponseWriter, r *http.Request) {

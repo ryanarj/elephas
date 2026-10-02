@@ -39,9 +39,9 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 	if pet.ID != "" {
 		query = `
 			INSERT INTO pet_profiles (
-				id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+				id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
 			RETURNING id, created_at, updated_at
 		`
 		args = []interface{}{
@@ -51,6 +51,7 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 			pet.Species,
 			pet.Breed,
 			pet.BirthDate,
+			pet.AdoptionDate,
 			pet.Age,
 			pet.WeightLbs,
 			pet.IsRescue,
@@ -62,9 +63,9 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 	} else {
 		query = `
 			INSERT INTO pet_profiles (
-				user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+				user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
 			RETURNING id, created_at, updated_at
 		`
 		args = []interface{}{
@@ -73,6 +74,7 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 			pet.Species,
 			pet.Breed,
 			pet.BirthDate,
+			pet.AdoptionDate,
 			pet.Age,
 			pet.WeightLbs,
 			pet.IsRescue,
@@ -88,7 +90,7 @@ func (r *PetRepository) CreatePet(pet *domain.PetProfile) error {
 
 func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
 	query := `
-		SELECT id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+		SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 		FROM pet_profiles
 		WHERE id = $1
 	`
@@ -96,6 +98,7 @@ func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
 	var pet domain.PetProfile
 	var behaviorsRaw []byte
 	var birthDate sql.NullString
+	var adoptionDate sql.NullString
 	var age sql.NullInt32
 
 	err := r.db.QueryRow(query, petID).Scan(
@@ -105,6 +108,7 @@ func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
 		&pet.Species,
 		&pet.Breed,
 		&birthDate,
+		&adoptionDate,
 		&age,
 		&pet.WeightLbs,
 		&pet.IsRescue,
@@ -126,6 +130,9 @@ func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
 	if birthDate.Valid {
 		pet.BirthDate = &birthDate.String
 	}
+	if adoptionDate.Valid {
+		pet.AdoptionDate = &adoptionDate.String
+	}
 	if age.Valid {
 		a := int(age.Int32)
 		pet.Age = &a
@@ -140,7 +147,7 @@ func (r *PetRepository) GetPetByID(petID string) (*domain.PetProfile, error) {
 
 func (r *PetRepository) ListPetsByUser(userID string) ([]domain.PetProfile, error) {
 	query := `
-		SELECT id, user_id, name, species, breed, birth_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+		SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 		FROM pet_profiles
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -157,6 +164,7 @@ func (r *PetRepository) ListPetsByUser(userID string) ([]domain.PetProfile, erro
 		var pet domain.PetProfile
 		var behaviorsRaw []byte
 		var birthDate sql.NullString
+		var adoptionDate sql.NullString
 		var age sql.NullInt32
 
 		if err := rows.Scan(
@@ -166,6 +174,7 @@ func (r *PetRepository) ListPetsByUser(userID string) ([]domain.PetProfile, erro
 			&pet.Species,
 			&pet.Breed,
 			&birthDate,
+			&adoptionDate,
 			&age,
 			&pet.WeightLbs,
 			&pet.IsRescue,
@@ -181,6 +190,9 @@ func (r *PetRepository) ListPetsByUser(userID string) ([]domain.PetProfile, erro
 
 		if birthDate.Valid {
 			pet.BirthDate = &birthDate.String
+		}
+		if adoptionDate.Valid {
+			pet.AdoptionDate = &adoptionDate.String
 		}
 		if age.Valid {
 			a := int(age.Int32)
