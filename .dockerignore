@@ -1,0 +1,23 @@
+# Git and version control
+.git
+.gitignore
+.github
+
+# macOS
+.DS_Store
+
+# Temporary files, logs, and artifacts
+*.tmp
+*.log
+tmp/
+bin/
+
+# Local plans and IDE metadata
+.gemini/
+.idea/
+.vscode/
+
+# Sibling projects and heavy directories
+documentation/
+theraPet/
+monitoring/

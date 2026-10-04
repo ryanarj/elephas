@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elephas-config
+  labels:
+    app.kubernetes.io/name: elephas-api
+    app.kubernetes.io/part-of: therapet
+data:
+  PORT: "8080"
+  LOG_LEVEL: "info"
+  LOG_FORMAT: "json"
+  METRICS_PATH: "/metrics"
