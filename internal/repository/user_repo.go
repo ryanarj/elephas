@@ -1,0 +1,139 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"elephas/internal/domain"
+)
+
+// UserRepository handles persistence for users and synchronization with external identity providers.
+type UserRepository struct {
+	db *sql.DB
+}
+
+// NewUserRepository creates a new UserRepository instance.
+func NewUserRepository(db *sql.DB) *UserRepository {
+	return &UserRepository{db: db}
+}
+
+// UpsertUser idempotently creates or updates a user profile.
+// Used by JIT synchronization from auth tokens and external IdP webhooks.
+func (r *UserRepository) UpsertUser(ctx context.Context, user *domain.User) error {
+	if r.db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	if user == nil || user.UserID == "" {
+		return errors.New("cannot upsert user with empty user_id")
+	}
+
+	if user.AuthProvider == "" {
+		user.AuthProvider = "local"
+	}
+
+	query := `
+		INSERT INTO users (
+			user_id, email, display_name, auth_provider, email_verified, is_active, created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+		ON CONFLICT (user_id) DO UPDATE SET
+			email = EXCLUDED.email,
+			display_name = CASE 
+				WHEN EXCLUDED.display_name != '' THEN EXCLUDED.display_name 
+				ELSE users.display_name 
+			END,
+			auth_provider = EXCLUDED.auth_provider,
+			email_verified = EXCLUDED.email_verified,
+			is_active = EXCLUDED.is_active,
+			updated_at = NOW()
+	`
+
+	_, err := r.db.ExecContext(ctx, query,
+		user.UserID,
+		user.Email,
+		user.DisplayName,
+		user.AuthProvider,
+		user.EmailVerified,
+		user.IsActive,
+	)
+	return err
+}
+
+// GetUserByID fetches a user by their unique UserID.
+func (r *UserRepository) GetUserByID(ctx context.Context, userID string) (*domain.User, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("database handle is nil")
+	}
+
+	query := `
+		SELECT user_id, email, display_name, auth_provider, email_verified, is_active, created_at, updated_at
+		FROM users
+		WHERE user_id = $1
+	`
+
+	var u domain.User
+	var displayName sql.NullString
+	err := r.db.QueryRowContext(ctx, query, userID).Scan(
+		&u.UserID,
+		&u.Email,
+		&displayName,
+		&u.AuthProvider,
+		&u.EmailVerified,
+		&u.IsActive,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("user not found")
+		}
+		return nil, err
+	}
+
+	if displayName.Valid {
+		u.DisplayName = displayName.String
+	}
+
+	return &u, nil
+}
+
+// SetUserActive updates the active status of a user (e.g. on deactivation or reactivation).
+func (r *UserRepository) SetUserActive(ctx context.Context, userID string, active bool) error {
+	if r.db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+
+	query := `
+		UPDATE users
+		SET is_active = $1, updated_at = NOW()
+		WHERE user_id = $2
+	`
+	res, err := r.db.ExecContext(ctx, query, active, userID)
+	if err != nil {
+		return err
+	}
+
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return errors.New("user not found")
+	}
+
+	return nil
+}
+
+// DeleteUser deletes a user and cascades deletion to pets, conversations, and records.
+func (r *UserRepository) DeleteUser(ctx context.Context, userID string) error {
+	if r.db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+
+	query := `DELETE FROM users WHERE user_id = $1`
+	_, err := r.db.ExecContext(ctx, query, userID)
+	return err
+}

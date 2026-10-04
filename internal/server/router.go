@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 
+	"elephas/internal/auth"
 	"elephas/internal/handler"
 	"elephas/internal/metrics"
 	"elephas/internal/middleware"
@@ -11,17 +12,23 @@ import (
 )
 
 type RouterOptions struct {
-	PetRepo         *repository.PetRepository
-	CheckInRepo     *repository.CheckInRepository
-	IncidentRepo    *repository.IncidentRepository
-	TrainingRepo    *repository.TrainingRepository
-	ConvRepo        *repository.ConversationRepository
-	MemoryRepo      *repository.MemoryRepository
-	LifetimeRepo    *repository.LifetimeRepository
-	Metrics         *metrics.Metrics
-	MetricsUser     string
-	MetricsPassword string
-	MetricsPath     string
+	PetRepo           *repository.PetRepository
+	CheckInRepo       *repository.CheckInRepository
+	IncidentRepo      *repository.IncidentRepository
+	TrainingRepo      *repository.TrainingRepository
+	ConvRepo          *repository.ConversationRepository
+	MemoryRepo        *repository.MemoryRepository
+	LifetimeRepo      *repository.LifetimeRepository
+	UserRepo          *repository.UserRepository
+	TokenVerifier     auth.TokenVerifier
+	IdentityCache     *auth.IdentityCache
+	RateLimiter       *middleware.RateLimiter
+	AuthDevMode       bool
+	AuthWebhookSecret string
+	Metrics           *metrics.Metrics
+	MetricsUser       string
+	MetricsPassword   string
+	MetricsPath       string
 }
 
 func NewRouter(db *sql.DB) http.Handler {
@@ -33,6 +40,8 @@ func NewRouter(db *sql.DB) http.Handler {
 		ConvRepo:     repository.NewConversationRepository(db),
 		MemoryRepo:   repository.NewMemoryRepository(db),
 		LifetimeRepo: repository.NewLifetimeRepository(db),
+		UserRepo:     repository.NewUserRepository(db),
+		AuthDevMode:  true,
 	})
 }
 
@@ -50,14 +59,28 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	incidentHandler := handler.NewIncidentHandler(opts.IncidentRepo)
 	trainingHandler := handler.NewTrainingHandler(opts.TrainingRepo)
 	analyticsHandler := handler.NewAnalyticsHandler(opts.PetRepo, opts.CheckInRepo, opts.IncidentRepo, opts.TrainingRepo)
+
 	lifetimeRepo := opts.LifetimeRepo
 	if lifetimeRepo == nil && db != nil {
 		lifetimeRepo = repository.NewLifetimeRepository(db)
 	}
 	lifetimeHandler := handler.NewLifetimeHandler(opts.PetRepo, lifetimeRepo, opts.CheckInRepo)
+
 	convHandler := handler.NewConversationHandler(opts.ConvRepo, opts.MemoryRepo).
 		WithLifetime(opts.PetRepo, lifetimeRepo)
 	memoryHandler := handler.NewMemoryHandler(opts.MemoryRepo)
+
+	userRepo := opts.UserRepo
+	if userRepo == nil && db != nil {
+		userRepo = repository.NewUserRepository(db)
+	}
+
+	identCache := opts.IdentityCache
+	if identCache == nil {
+		identCache = auth.NewIdentityCache(0)
+	}
+
+	webhookHandler := handler.NewAuthWebhookHandler(userRepo, identCache, opts.AuthWebhookSecret)
 
 	mux := http.NewServeMux()
 
@@ -70,6 +93,9 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 
 	// Health check
 	mux.HandleFunc("GET /health", handler.HealthCheckHandler(db))
+
+	// Auth Webhook (for external IdPs)
+	mux.HandleFunc("POST /v1/webhooks/auth", webhookHandler.HandleWebhook)
 
 	// Pet Endpoints
 	mux.HandleFunc("POST /v1/pets", petHandler.CreatePet)
@@ -108,13 +134,26 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("DELETE /v1/memories/{memory_id}", memoryHandler.DeleteMemory)
 
 	// Middleware pipeline:
-	// Incoming -> RequestID -> Metrics -> Logging -> Recovery -> Auth -> Handlers
-	var handler http.Handler = mux
-	handler = middleware.AuthMiddleware(handler)
-	handler = middleware.RecoveryMiddlewareWithMetrics(m)(handler)
-	handler = middleware.LoggingMiddleware(nil)(handler)
-	handler = middleware.MetricsMiddleware(m, metricsPath)(handler)
-	handler = middleware.RequestIDMiddleware(handler)
+	// Incoming -> RequestID -> Metrics -> Logging -> RateLimit -> Recovery -> Auth -> Handlers
+	var h http.Handler = mux
 
-	return handler
+	authCfg := middleware.AuthConfig{
+		Verifier:    opts.TokenVerifier,
+		UserRepo:    userRepo,
+		Cache:       identCache,
+		DevMode:     opts.AuthDevMode,
+		PublicPaths: []string{"/health", metricsPath, "/v1/webhooks"},
+	}
+	h = middleware.NewAuthMiddleware(authCfg)(h)
+	h = middleware.RecoveryMiddlewareWithMetrics(m)(h)
+
+	if opts.RateLimiter != nil {
+		h = middleware.RateLimitMiddleware(opts.RateLimiter, "/health", metricsPath)(h)
+	}
+
+	h = middleware.LoggingMiddleware(nil)(h)
+	h = middleware.MetricsMiddleware(m, metricsPath)(h)
+	h = middleware.RequestIDMiddleware(h)
+
+	return h
 }

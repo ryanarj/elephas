@@ -89,12 +89,28 @@ const (
 	ConversationStatusDeleted  ConversationStatus = "DELETED"
 )
 
+// Identity represents the validated claims extracted from an authentication token.
+// It is completely decoupled from whether the token was minted locally or by an external IdP.
+type Identity struct {
+	UserID        string                 `json:"user_id"`
+	Email         string                 `json:"email"`
+	DisplayName   string                 `json:"display_name,omitempty"`
+	AuthProvider  string                 `json:"auth_provider,omitempty"`
+	EmailVerified bool                   `json:"email_verified"`
+	Roles         []string               `json:"roles,omitempty"`
+	RawClaims     map[string]interface{} `json:"-"`
+}
+
 // User Model
 type User struct {
-	UserID    string    `json:"user_id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	UserID        string    `json:"user_id"`
+	Email         string    `json:"email"`
+	DisplayName   string    `json:"display_name,omitempty"`
+	AuthProvider  string    `json:"auth_provider,omitempty"`
+	EmailVerified bool      `json:"email_verified"`
+	IsActive      bool      `json:"is_active"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Pet Profile Model
