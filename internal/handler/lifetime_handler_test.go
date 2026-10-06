@@ -53,7 +53,7 @@ func TestLifetimeHandler_GetLifetimeSummary(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`
 		SELECT COALESCE(
 			LEAST(
-				(SELECT MIN(check_in_date::timestamptz) FROM check_ins WHERE pet_id = $1),
+				(SELECT MIN(check_in_date::timestamptz) FROM daily_check_ins WHERE pet_id = $1),
 				(SELECT MIN(incident_timestamp) FROM trigger_incidents WHERE pet_id = $1),
 				(SELECT MIN(session_timestamp) FROM training_sessions WHERE pet_id = $1),
 				(SELECT created_at FROM pet_profiles WHERE id = $1)
@@ -80,7 +80,7 @@ func TestLifetimeHandler_GetLifetimeSummary(t *testing.T) {
 			COUNT(*),
 			COALESCE(AVG(fas_score), 0.0),
 			COUNT(CASE WHEN fas_score <= 2 THEN 1 END)
-		FROM check_ins
+		FROM daily_check_ins
 		WHERE pet_id = $1
 	`)).
 		WithArgs(petID).
@@ -91,7 +91,7 @@ func TestLifetimeHandler_GetLifetimeSummary(t *testing.T) {
 		WITH baseline AS (
 			SELECT AVG(fas_score) AS val
 			FROM (
-				SELECT fas_score FROM check_ins
+				SELECT fas_score FROM daily_check_ins
 				WHERE pet_id = $1
 				ORDER BY check_in_date ASC
 				LIMIT 14
@@ -100,7 +100,7 @@ func TestLifetimeHandler_GetLifetimeSummary(t *testing.T) {
 		recent AS (
 			SELECT AVG(fas_score) AS val
 			FROM (
-				SELECT fas_score FROM check_ins
+				SELECT fas_score FROM daily_check_ins
 				WHERE pet_id = $1
 				ORDER BY check_in_date DESC
 				LIMIT 14
@@ -142,7 +142,7 @@ func TestLifetimeHandler_GetLifetimeSummary(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`
 		SELECT COALESCE(
 			LEAST(
-				(SELECT MIN(check_in_date::timestamptz) FROM check_ins WHERE pet_id = $1),
+				(SELECT MIN(check_in_date::timestamptz) FROM daily_check_ins WHERE pet_id = $1),
 				(SELECT MIN(incident_timestamp) FROM trigger_incidents WHERE pet_id = $1),
 				(SELECT MIN(session_timestamp) FROM training_sessions WHERE pet_id = $1),
 				(SELECT created_at FROM pet_profiles WHERE id = $1)
@@ -215,3 +215,118 @@ func TestLifetimeHandler_UnlockBadge(t *testing.T) {
 		t.Fatalf("Expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestLifetimeHandler_GetLifetimeTimeline(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	petRepo := repository.NewPetRepository(db)
+	lifetimeRepo := repository.NewLifetimeRepository(db)
+	checkInRepo := repository.NewCheckInRepository(db)
+	handler := NewLifetimeHandler(petRepo, lifetimeRepo, checkInRepo)
+
+	petID := "pet-123"
+	now := time.Now()
+	birthDate := now.AddDate(-2, 0, 0).Format("2006-01-02")
+	weight := 25.0
+
+	// 1. Get pet profile
+	cols := []string{
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
+		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
+		"known_behaviors", "notes", "created_at", "updated_at",
+	}
+	mock.ExpectQuery(regexp.QuoteMeta(`
+		SELECT id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
+		FROM pet_profiles
+		WHERE id = $1
+	`)).
+		WithArgs(petID).
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(
+			petID, "usr_123", "Buddy", "dog", "Labrador", &birthDate, nil, 2,
+			&weight, false, 2, 0, []byte("[]"), "Good dog", now.AddDate(-2, 0, 0), now,
+		))
+
+	// 2. Timeline query
+	mock.ExpectQuery(regexp.QuoteMeta(`
+		SELECT id, timestamp, event_type, title, subtitle, fas_score
+		FROM (
+			SELECT 
+				id::text, 
+				check_in_date::timestamptz AS timestamp, 
+				'checkin' AS event_type, 
+				'Daily Check-In' AS title, 
+				CONCAT('FAS Score: ', fas_score, ' • ', exercise_minutes, 'm exercise, ', mental_enrichment_minutes, 'm enrichment') AS subtitle,
+				fas_score
+			FROM daily_check_ins
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				incident_timestamp AS timestamp, 
+				'incident' AS event_type, 
+				CONCAT('Trigger: ', trigger_name) AS title, 
+				CONCAT('Severity: ', reaction_severity, '/5 • Recovery: ', recovery_minutes, 'm') AS subtitle,
+				reaction_severity AS fas_score
+			FROM trigger_incidents
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				session_timestamp AS timestamp, 
+				'training' AS event_type, 
+				CONCAT('Training: ', tool_type) AS title, 
+				CONCAT('Outcome: ', outcome_rating, ' • Duration: ', actual_duration_seconds, 's') AS subtitle,
+				NULL::int AS fas_score
+			FROM training_sessions
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				created_at AS timestamp, 
+				'medication' AS event_type, 
+				CONCAT('Medication Started: ', name) AS title, 
+				CONCAT('Dosage: ', dosage, ' • Frequency: ', frequency) AS subtitle,
+				NULL::int AS fas_score
+			FROM pet_medications
+			WHERE pet_id = $1
+		) combined
+		ORDER BY timestamp DESC
+		LIMIT 100
+	`)).
+		WithArgs(petID).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "timestamp", "event_type", "title", "subtitle", "fas_score"}).
+			AddRow("event-1", now, "checkin", "Daily Check-In", "FAS Score: 2", 2))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/pets/"+petID+"/lifetime/timeline", nil)
+	req.SetPathValue("pet_id", petID)
+	rec := httptest.NewRecorder()
+
+	handler.GetLifetimeTimeline(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var resp domain.LifetimeTimelineResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Failed to decode timeline response: %v", err)
+	}
+
+	if len(resp.Timeline) != 1 {
+		t.Fatalf("Expected 1 timeline event, got %d", len(resp.Timeline))
+	}
+	if resp.Timeline[0].LifeStage == "" {
+		t.Errorf("Expected life stage to be calculated and populated")
+	}
+}
+

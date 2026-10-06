@@ -22,7 +22,7 @@ func TestGetEarliestActivityDate(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`
 		SELECT COALESCE(
 			LEAST(
-				(SELECT MIN(check_in_date::timestamptz) FROM check_ins WHERE pet_id = $1),
+				(SELECT MIN(check_in_date::timestamptz) FROM daily_check_ins WHERE pet_id = $1),
 				(SELECT MIN(incident_timestamp) FROM trigger_incidents WHERE pet_id = $1),
 				(SELECT MIN(session_timestamp) FROM training_sessions WHERE pet_id = $1),
 				(SELECT created_at FROM pet_profiles WHERE id = $1)
@@ -153,3 +153,92 @@ func TestHarmonyEvents(t *testing.T) {
 		t.Errorf("Unmet sqlmock expectations: %v", err)
 	}
 }
+
+func TestGetLifetimeTimeline(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewLifetimeRepository(db)
+	petID := "pet-123"
+	now := time.Now()
+
+	mock.ExpectQuery(regexp.QuoteMeta(`
+		SELECT id, timestamp, event_type, title, subtitle, fas_score
+		FROM (
+			SELECT 
+				id::text, 
+				check_in_date::timestamptz AS timestamp, 
+				'checkin' AS event_type, 
+				'Daily Check-In' AS title, 
+				CONCAT('FAS Score: ', fas_score, ' • ', exercise_minutes, 'm exercise, ', mental_enrichment_minutes, 'm enrichment') AS subtitle,
+				fas_score
+			FROM daily_check_ins
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				incident_timestamp AS timestamp, 
+				'incident' AS event_type, 
+				CONCAT('Trigger: ', trigger_name) AS title, 
+				CONCAT('Severity: ', reaction_severity, '/5 • Recovery: ', recovery_minutes, 'm') AS subtitle,
+				reaction_severity AS fas_score
+			FROM trigger_incidents
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				session_timestamp AS timestamp, 
+				'training' AS event_type, 
+				CONCAT('Training: ', tool_type) AS title, 
+				CONCAT('Outcome: ', outcome_rating, ' • Duration: ', actual_duration_seconds, 's') AS subtitle,
+				NULL::int AS fas_score
+			FROM training_sessions
+			WHERE pet_id = $1
+
+			UNION ALL
+
+			SELECT 
+				id::text, 
+				created_at AS timestamp, 
+				'medication' AS event_type, 
+				CONCAT('Medication Started: ', name) AS title, 
+				CONCAT('Dosage: ', dosage, ' • Frequency: ', frequency) AS subtitle,
+				NULL::int AS fas_score
+			FROM pet_medications
+			WHERE pet_id = $1
+		) combined
+		ORDER BY timestamp DESC
+		LIMIT 100
+	`)).
+		WithArgs(petID).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "timestamp", "event_type", "title", "subtitle", "fas_score"}).
+			AddRow("evt-1", now, "checkin", "Daily Check-In", "FAS Score: 2", 2).
+			AddRow("evt-2", now.Add(-1*time.Hour), "training", "Training: clicker", "Outcome: calm", nil))
+
+	events, err := repo.GetLifetimeTimeline(petID)
+	if err != nil {
+		t.Fatalf("GetLifetimeTimeline failed: %v", err)
+	}
+
+	if len(events) != 2 {
+		t.Fatalf("Expected 2 events, got %d", len(events))
+	}
+	if events[0].ID != "evt-1" || events[0].FASScore == nil || *events[0].FASScore != 2 {
+		t.Errorf("Unexpected event 0: %+v", events[0])
+	}
+	if events[1].ID != "evt-2" || events[1].FASScore != nil {
+		t.Errorf("Unexpected event 1: %+v", events[1])
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("Unmet sqlmock expectations: %v", err)
+	}
+}
+

@@ -23,7 +23,7 @@ func (r *LifetimeRepository) GetEarliestActivityDate(petID string) (time.Time, e
 	query := `
 		SELECT COALESCE(
 			LEAST(
-				(SELECT MIN(check_in_date::timestamptz) FROM check_ins WHERE pet_id = $1),
+				(SELECT MIN(check_in_date::timestamptz) FROM daily_check_ins WHERE pet_id = $1),
 				(SELECT MIN(incident_timestamp) FROM trigger_incidents WHERE pet_id = $1),
 				(SELECT MIN(session_timestamp) FROM training_sessions WHERE pet_id = $1),
 				(SELECT created_at FROM pet_profiles WHERE id = $1)
@@ -121,7 +121,7 @@ func (r *LifetimeRepository) GetLifetimeStats(petID string) (domain.LifetimeTraj
 			COUNT(*),
 			COALESCE(AVG(fas_score), 0.0),
 			COUNT(CASE WHEN fas_score <= 2 THEN 1 END)
-		FROM check_ins
+		FROM daily_check_ins
 		WHERE pet_id = $1
 	`
 	var totalCheckins, lowFasCheckins int
@@ -140,7 +140,7 @@ func (r *LifetimeRepository) GetLifetimeStats(petID string) (domain.LifetimeTraj
 		WITH baseline AS (
 			SELECT AVG(fas_score) AS val
 			FROM (
-				SELECT fas_score FROM check_ins
+				SELECT fas_score FROM daily_check_ins
 				WHERE pet_id = $1
 				ORDER BY check_in_date ASC
 				LIMIT 14
@@ -149,7 +149,7 @@ func (r *LifetimeRepository) GetLifetimeStats(petID string) (domain.LifetimeTraj
 		recent AS (
 			SELECT AVG(fas_score) AS val
 			FROM (
-				SELECT fas_score FROM check_ins
+				SELECT fas_score FROM daily_check_ins
 				WHERE pet_id = $1
 				ORDER BY check_in_date DESC
 				LIMIT 14
@@ -237,7 +237,7 @@ func (r *LifetimeRepository) GetLifetimeTimeline(petID string) ([]domain.Lifetim
 				'Daily Check-In' AS title, 
 				CONCAT('FAS Score: ', fas_score, ' • ', exercise_minutes, 'm exercise, ', mental_enrichment_minutes, 'm enrichment') AS subtitle,
 				fas_score
-			FROM check_ins
+			FROM daily_check_ins
 			WHERE pet_id = $1
 
 			UNION ALL
