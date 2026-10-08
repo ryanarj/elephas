@@ -1,4 +1,4 @@
-.PHONY: help build build-linux test run docker-build docker-run compose-up compose-down compose-logs clean
+.PHONY: help build build-linux test test-race test-coverage fmt lint run docker-build docker-run compose-up compose-down compose-logs clean
 
 IMAGE_NAME ?= elephas:latest
 PORT ?= 8080
@@ -18,6 +18,21 @@ build-linux: ## Cross-compile static Linux binary (same as Docker container)
 test: ## Run all unit tests
 	go test -v ./internal/...
 
+test-race: ## Run all tests with Go race detector
+	go test -v -race ./internal/...
+
+test-coverage: ## Generate test coverage profile and HTML report
+	go test -coverprofile=coverage.out ./internal/...
+	go tool cover -html=coverage.out -o coverage.html
+	@echo "Coverage report written to coverage.html"
+
+fmt: ## Format Go code according to standard style
+	gofmt -s -w .
+
+lint: ## Run go vet and golangci-lint
+	go vet ./...
+	@which golangci-lint > /dev/null && golangci-lint run ./... || echo "golangci-lint not installed, skipped."
+
 run: ## Run application locally using default configuration
 	PORT=$(PORT) go run ./cmd/api
 
@@ -36,5 +51,5 @@ compose-down: ## Stop Docker Compose services and clean up containers
 compose-logs: ## Tail logs from all Docker Compose services
 	docker compose logs -f
 
-clean: ## Clean built binaries and temporary files
-	rm -rf bin/
+clean: ## Clean built binaries, coverage artifacts and temporary files
+	rm -rf bin/ coverage.out coverage.html

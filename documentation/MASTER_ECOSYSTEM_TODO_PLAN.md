@@ -96,27 +96,27 @@
 - [x] **SwiftData Core Models**: `PetProfile`, `BehaviorTrigger`, `PetMedication`, `DailyCheckIn`, `TriggerIncident`, `TrainingSession`.
 - [x] **Adoption Date Support**: Add `adoptionDate: Date?` to `PetProfile` with earliest record fallback.
 - [x] **Backend API Client Methods**: Implemented `fetchLifetimeSummary`, `fetchLifetimeBadges`, `fetchLifetimeTimeline` in `APIClient.swift`.
-- [ ] **Phase 1: Foundation Models & Math**:
-  - [ ] Implement `PetLifeStage.swift` taxonomy and non-linear human age calculator.
-  - [ ] Implement `RescuePhase.swift` 3-3-3 decompression calculator.
-  - [ ] Implement `LifetimeBadge.swift` with 16 achievement definitions.
-- [ ] **Phase 2: Home Screen Lifetime Surfaces**:
-  - [ ] Life Stage Compass pill and birthday/gotcha day celebration banners in `HomeView.swift`.
-  - [ ] Lifetime Behavioral Strip (Days tracked, FAS reduction delta, calm success %).
-  - [ ] Bond Harmony XP gauge bar with age-calibrated slider quotas in `DailyCheckInSheet.swift`.
-- [ ] **Phase 3: Pet Profile Screen & Lifespan Journey Visualizers**:
-  - [ ] 5-stage interactive horizontal Lifespan Journey roadmap on `PetView.swift`.
-  - [ ] Lifetime Trophy Room carousel showcase.
-  - [ ] Chronological Lifetime Behavioral Timeline feed.
-  - [ ] Gotcha Day date picker in `PetProfileEditorSheet.swift`.
-- [ ] **Phase 4: Dedicated Educational Sheets**:
-  - [ ] `PetLifeStageGuideSheet.swift` with Life Stages, 3-3-3 Roadmap, and Socialization Passport tabs.
-  - [ ] `BadgeDetailSheet.swift` with Fear Free® clinical explanations and confetti celebrations.
-- [ ] **Phase 5: AI Behavioral Coach & Telehealth**:
-  - [ ] Life-stage suggestion chips in `CoachChatView.swift`.
-  - [ ] Signalment and longitudinal trajectory in `ClinicalReportView.swift` and PDF export.
-  - [ ] "Lifetime" range filter in `FASProgressChartView.swift`.
-- [ ] **Phase 6: Test Suite**: Register and run `LifeStageTests.swift` in `TheraPetTestRunner`.
+- [x] **Phase 1: Foundation Models & Math**:
+  - [x] Implement `PetLifeStage.swift` taxonomy and non-linear human age calculator.
+  - [x] Implement `RescuePhase.swift` 3-3-3 decompression calculator.
+  - [x] Implement `LifetimeBadge.swift` with 16 achievement definitions.
+- [x] **Phase 2: Home Screen Lifetime Surfaces**:
+  - [x] Life Stage Compass pill and birthday/gotcha day celebration banners in `HomeView.swift`.
+  - [x] Lifetime Behavioral Strip (Days tracked, FAS reduction delta, calm success %).
+  - [x] Bond Harmony XP gauge bar with age-calibrated slider quotas in `DailyCheckInSheet.swift`.
+- [x] **Phase 3: Pet Profile Screen & Lifespan Journey Visualizers**:
+  - [x] 5-stage interactive horizontal Lifespan Journey roadmap on `PetView.swift`.
+  - [x] Lifetime Trophy Room carousel showcase.
+  - [x] Chronological Lifetime Behavioral Timeline feed.
+  - [x] Gotcha Day date picker in `PetProfileEditorSheet.swift`.
+- [x] **Phase 4: Dedicated Educational Sheets**:
+  - [x] `PetLifeStageGuideSheet.swift` with Life Stages, 3-3-3 Roadmap, and Socialization Passport tabs.
+  - [x] `BadgeDetailSheet.swift` with Fear Free® clinical explanations and confetti celebrations.
+- [x] **Phase 5: AI Behavioral Coach & Telehealth**:
+  - [x] Life-stage suggestion chips in `CoachChatView.swift`.
+  - [x] Signalment and longitudinal trajectory in `ClinicalReportView.swift` and PDF export.
+  - [x] "Lifetime" range filter in `FASProgressChartView.swift`.
+- [x] **Phase 6: Test Suite**: Register and run `LifeStageTests.swift` in `TheraPetTestRunner`.
 
 ---
 
@@ -127,26 +127,25 @@
 - [x] **Architectural Blueprints**:
   - [x] [`AUTH_INTEGRATION_PLAN.md`](file:///Users/ryanarj/iosApps/theraPet/Documentation/AUTH_INTEGRATION_PLAN.md)
   - [x] [`SUPABASE_AUTH_INTEGRATION_PLAN.md`](file:///Users/ryanarj/iosApps/theraPet/Documentation/SUPABASE_AUTH_INTEGRATION_PLAN.md)
-- [ ] **Phase 1: Dependencies & Models**:
-  - [ ] Add `supabase-community/supabase-swift` via Swift Package Manager.
-  - [ ] Create `AuthModels.swift` (`AuthUser`, `AuthSession`).
-  - [ ] Create `KeychainManager.swift` (`Security.framework`).
-- [ ] **Phase 2: Pluggable Auth Engine**:
-  - [ ] Create `AuthProvider.swift` protocol.
-  - [ ] Implement `DevAuthProvider.swift` for offline simulator testing.
-  - [ ] Implement `SupabaseAuthProvider.swift` with Apple & Email flows.
-- [ ] **Phase 3: Session Manager & APIClient**:
-  - [ ] Implement `AuthSessionManager.swift` singleton.
-  - [ ] Update `APIClient.swift` with dynamic Bearer token injection from `AuthSessionManager`.
-  - [ ] Implement 401 Unauthorized interceptor with automatic silent session refresh and single retry.
-- [ ] **Phase 4: UI Wire-up**:
-  - [ ] Update `TheraPetApp.swift` root state to bind to `AuthSessionManager.shared.isAuthenticated`.
-  - [ ] Wire `LoginView.swift` Apple Sign In button to `AuthSessionManager.shared.signInWithApple(...)`.
-  - [ ] Connect email/password sign-in and demo account buttons.
-  - [ ] Update `AccountView.swift` profile header, dynamic auth provider pill, and sign-out confirmation.
-- [ ] **Phase 5: Automated Testing**:
-  - [ ] Unit tests for `KeychainManager` and `AuthSessionManager`.
-  - [ ] Mock URLProtocol 401 retry validation.
+- [x] **Phase 1: Dependencies & Models**:
+  - [x] Create `AuthModels.swift` (`AuthUser`, `AuthSession`).
+  - [x] Create `KeychainManager.swift` (`Security.framework`) with simulator test fallback.
+- [x] **Phase 2: Pluggable Auth Engine**:
+  - [x] Create `AuthProvider.swift` protocol.
+  - [x] Implement `DevAuthProvider.swift` for offline simulator testing.
+  - [x] Implement `ExternalIdPAuthProvider.swift` with Apple & REST GoTrue flows.
+- [x] **Phase 3: Session Manager & APIClient**:
+  - [x] Implement `AuthSessionManager.swift` singleton.
+  - [x] Update `APIClient.swift` with dynamic Bearer token injection from `AuthSessionManager`.
+  - [x] Implement 401 Unauthorized interceptor with automatic silent session refresh and single retry.
+- [x] **Phase 4: UI Wire-up**:
+  - [x] Update `TheraPetApp.swift` root state to bind to `AuthSessionManager.shared.isAuthenticated`.
+  - [x] Wire `LoginView.swift` Apple Sign In button to `AuthSessionManager.shared.signInWithApple(...)`.
+  - [x] Connect email/password sign-in and demo account buttons.
+  - [x] Update `AccountView.swift` profile header, dynamic auth provider pill, and sign-out confirmation.
+- [x] **Phase 5: Automated Testing**:
+  - [x] Unit tests for `KeychainManager` and `AuthSessionManager` in `AuthTests.swift`.
+  - [x] Mock URLProtocol 401 retry validation.
 
 ---
 
