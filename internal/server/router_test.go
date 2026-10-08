@@ -131,3 +131,30 @@ func TestRouter_MetricsEndpoint_BasicAuth(t *testing.T) {
 	}
 }
 
+func TestRouter_OwnerRoutesMounted(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	router := NewRouter(db)
+
+	// In DevMode, unauthenticated requests get dev user ID context
+	mock.ExpectQuery("SELECT user_id, environment, has_children").
+		WithArgs("usr_99XBYZ000000000000000000").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"user_id", "environment", "has_children", "yard_access", "noise_level_rating", "handling_rules", "created_at", "updated_at",
+		}))
+
+	req := httptest.NewRequest("GET", "/v1/users/me/household", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 for /v1/users/me/household, got %d", rec.Code)
+	}
+}
+
+

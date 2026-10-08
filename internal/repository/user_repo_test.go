@@ -59,9 +59,9 @@ func TestUserRepository_GetUserByID(t *testing.T) {
 	userID := "usr_fetch_456"
 
 	rows := sqlmock.NewRows([]string{
-		"user_id", "email", "display_name", "auth_provider", "email_verified", "is_active", "created_at", "updated_at",
+		"user_id", "email", "display_name", "auth_provider", "email_verified", "is_active", "handler_experience", "created_at", "updated_at",
 	}).AddRow(
-		userID, "fetch@example.com", "David Kim", "google", true, true, time.Now(), time.Now(),
+		userID, "fetch@example.com", "David Kim", "google", true, true, "intermediate", time.Now(), time.Now(),
 	)
 
 	mock.ExpectQuery("SELECT user_id, email, display_name").
@@ -73,8 +73,48 @@ func TestUserRepository_GetUserByID(t *testing.T) {
 		t.Fatalf("Expected user to be found, got: %v", err)
 	}
 
-	if user.UserID != userID || user.DisplayName != "David Kim" {
+	if user.UserID != userID || user.DisplayName != "David Kim" || user.HandlerExperience != domain.HandlerIntermediate {
 		t.Errorf("Unexpected user fields: %+v", user)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("Unfulfilled expectations: %v", err)
+	}
+}
+
+func TestUserRepository_UpdateUserProfile(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewUserRepository(db)
+	userID := "usr_update_profile"
+	newName := "Updated Name"
+	newExp := domain.HandlerProfessional
+
+	mock.ExpectExec("UPDATE users SET").
+		WithArgs(&newName, string(newExp), userID).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+
+	rows := sqlmock.NewRows([]string{
+		"user_id", "email", "display_name", "auth_provider", "email_verified", "is_active", "handler_experience", "created_at", "updated_at",
+	}).AddRow(
+		userID, "update@example.com", newName, "apple", true, true, string(newExp), time.Now(), time.Now(),
+	)
+
+	mock.ExpectQuery("SELECT user_id, email, display_name").
+		WithArgs(userID).
+		WillReturnRows(rows)
+
+	updatedUser, err := repo.UpdateUserProfile(context.Background(), userID, &newName, &newExp)
+	if err != nil {
+		t.Fatalf("UpdateUserProfile failed: %v", err)
+	}
+
+	if updatedUser.DisplayName != newName || updatedUser.HandlerExperience != domain.HandlerProfessional {
+		t.Errorf("Unexpected user fields after update: %+v", updatedUser)
 	}
 
 	if err := mock.ExpectationsWereMet(); err != nil {

@@ -68,13 +68,13 @@ func (r *UserRepository) GetUserByID(ctx context.Context, userID string) (*domai
 	}
 
 	query := `
-		SELECT user_id, email, display_name, auth_provider, email_verified, is_active, created_at, updated_at
+		SELECT user_id, email, display_name, auth_provider, email_verified, is_active, handler_experience, created_at, updated_at
 		FROM users
 		WHERE user_id = $1
 	`
 
 	var u domain.User
-	var displayName sql.NullString
+	var displayName, handlerExp sql.NullString
 	err := r.db.QueryRowContext(ctx, query, userID).Scan(
 		&u.UserID,
 		&u.Email,
@@ -82,6 +82,7 @@ func (r *UserRepository) GetUserByID(ctx context.Context, userID string) (*domai
 		&u.AuthProvider,
 		&u.EmailVerified,
 		&u.IsActive,
+		&handlerExp,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 	)
@@ -96,8 +97,46 @@ func (r *UserRepository) GetUserByID(ctx context.Context, userID string) (*domai
 	if displayName.Valid {
 		u.DisplayName = displayName.String
 	}
+	if handlerExp.Valid {
+		u.HandlerExperience = domain.HandlerExperience(handlerExp.String)
+	}
 
 	return &u, nil
+}
+
+// UpdateUserProfile updates display_name and/or handler_experience for a user.
+func (r *UserRepository) UpdateUserProfile(ctx context.Context, userID string, displayName *string, handlerExp *domain.HandlerExperience) (*domain.User, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("database handle is nil")
+	}
+
+	query := `
+		UPDATE users
+		SET display_name = COALESCE($1, display_name),
+		    handler_experience = COALESCE($2, handler_experience),
+		    updated_at = NOW()
+		WHERE user_id = $3
+	`
+
+	var expVal interface{}
+	if handlerExp != nil {
+		expVal = string(*handlerExp)
+	}
+
+	res, err := r.db.ExecContext(ctx, query, displayName, expVal, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if rows == 0 {
+		return nil, errors.New("user not found")
+	}
+
+	return r.GetUserByID(ctx, userID)
 }
 
 // SetUserActive updates the active status of a user (e.g. on deactivation or reactivation).

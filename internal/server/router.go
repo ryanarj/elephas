@@ -20,6 +20,7 @@ type RouterOptions struct {
 	MemoryRepo        *repository.MemoryRepository
 	LifetimeRepo      *repository.LifetimeRepository
 	UserRepo          *repository.UserRepository
+	HouseholdRepo     *repository.HouseholdRepository
 	TokenVerifier     auth.TokenVerifier
 	IdentityCache     *auth.IdentityCache
 	RateLimiter       *middleware.RateLimiter
@@ -33,15 +34,16 @@ type RouterOptions struct {
 
 func NewRouter(db *sql.DB) http.Handler {
 	return NewRouterWithOptions(db, RouterOptions{
-		PetRepo:      repository.NewPetRepository(db),
-		CheckInRepo:  repository.NewCheckInRepository(db),
-		IncidentRepo: repository.NewIncidentRepository(db),
-		TrainingRepo: repository.NewTrainingRepository(db),
-		ConvRepo:     repository.NewConversationRepository(db),
-		MemoryRepo:   repository.NewMemoryRepository(db),
-		LifetimeRepo: repository.NewLifetimeRepository(db),
-		UserRepo:     repository.NewUserRepository(db),
-		AuthDevMode:  true,
+		PetRepo:       repository.NewPetRepository(db),
+		CheckInRepo:   repository.NewCheckInRepository(db),
+		IncidentRepo:  repository.NewIncidentRepository(db),
+		TrainingRepo:  repository.NewTrainingRepository(db),
+		ConvRepo:      repository.NewConversationRepository(db),
+		MemoryRepo:    repository.NewMemoryRepository(db),
+		LifetimeRepo:  repository.NewLifetimeRepository(db),
+		UserRepo:      repository.NewUserRepository(db),
+		HouseholdRepo: repository.NewHouseholdRepository(db),
+		AuthDevMode:   true,
 	})
 }
 
@@ -75,6 +77,12 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 		userRepo = repository.NewUserRepository(db)
 	}
 
+	householdRepo := opts.HouseholdRepo
+	if householdRepo == nil && db != nil {
+		householdRepo = repository.NewHouseholdRepository(db)
+	}
+	ownerHandler := handler.NewOwnerHandler(userRepo, householdRepo)
+
 	identCache := opts.IdentityCache
 	if identCache == nil {
 		identCache = auth.NewIdentityCache(0)
@@ -96,6 +104,18 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 
 	// Auth Webhook (for external IdPs)
 	mux.HandleFunc("POST /v1/webhooks/auth", webhookHandler.HandleWebhook)
+
+	// Owner Profile & Household Dynamics Endpoints
+	mux.HandleFunc("GET /v1/users/me/profile", ownerHandler.GetProfile)
+	mux.HandleFunc("PATCH /v1/users/me/profile", ownerHandler.PatchProfile)
+	mux.HandleFunc("GET /v1/users/me/household", ownerHandler.GetHousehold)
+	mux.HandleFunc("PUT /v1/users/me/household", ownerHandler.PutHousehold)
+	mux.HandleFunc("GET /v1/users/me/emergency-contacts", ownerHandler.GetEmergencyContacts)
+	mux.HandleFunc("PUT /v1/users/me/emergency-contacts", ownerHandler.PutEmergencyContacts)
+	mux.HandleFunc("GET /v1/users/me/caregivers", ownerHandler.ListCaregivers)
+	mux.HandleFunc("POST /v1/users/me/caregivers", ownerHandler.AddCaregiver)
+	mux.HandleFunc("DELETE /v1/users/me/caregivers/{caregiver_id}", ownerHandler.DeleteCaregiver)
+	mux.HandleFunc("GET /v1/users/me/aggregate-stats", ownerHandler.GetAggregateStats)
 
 	// Pet Endpoints
 	mux.HandleFunc("POST /v1/pets", petHandler.CreatePet)

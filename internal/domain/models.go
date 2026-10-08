@@ -101,16 +101,38 @@ type Identity struct {
 	RawClaims     map[string]interface{} `json:"-"`
 }
 
+// Handler Experience Enum
+type HandlerExperience string
+
+const (
+	HandlerFirstTime         HandlerExperience = "first_time"
+	HandlerIntermediate      HandlerExperience = "intermediate"
+	HandlerRescueExperienced HandlerExperience = "rescue_experienced"
+	HandlerProfessional      HandlerExperience = "professional"
+)
+
+// Household Environment Enum
+type HouseholdEnvironment string
+
+const (
+	EnvQuietSuburban      HouseholdEnvironment = "quiet_suburban"
+	EnvBusyUrbanApartment HouseholdEnvironment = "busy_urban_apartment"
+	EnvHomeWithKids       HouseholdEnvironment = "home_with_kids"
+	EnvMultiPetHome       HouseholdEnvironment = "multi_pet_home"
+	EnvRuralFarm          HouseholdEnvironment = "rural_farm"
+)
+
 // User Model
 type User struct {
-	UserID        string    `json:"user_id"`
-	Email         string    `json:"email"`
-	DisplayName   string    `json:"display_name,omitempty"`
-	AuthProvider  string    `json:"auth_provider,omitempty"`
-	EmailVerified bool      `json:"email_verified"`
-	IsActive      bool      `json:"is_active"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	UserID            string            `json:"user_id"`
+	Email             string            `json:"email"`
+	DisplayName       string            `json:"display_name,omitempty"`
+	AuthProvider      string            `json:"auth_provider,omitempty"`
+	EmailVerified     bool              `json:"email_verified"`
+	IsActive          bool              `json:"is_active"`
+	HandlerExperience HandlerExperience `json:"handler_experience,omitempty"`
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
 }
 
 // Pet Profile Model
@@ -312,4 +334,51 @@ type TrainingSessionResponse struct {
 type AdaptiveMetricsUpdated struct {
 	ConsecutiveCalmDepartures    int `json:"consecutiveCalmDepartures"`
 	NextSuggestedDurationSeconds int `json:"nextSuggestedDurationSeconds"`
+}
+
+// --- Household Dynamics & Care Team Models ---
+
+type HouseholdProfile struct {
+	UserID           string               `json:"user_id"`
+	Environment      HouseholdEnvironment `json:"environment"`
+	HasChildren      bool                 `json:"has_children"`
+	YardAccess       bool                 `json:"yard_access"`
+	NoiseLevelRating int                  `json:"noise_level_rating"`
+	HandlingRules    string               `json:"handling_rules"`
+	CreatedAt        time.Time            `json:"created_at"`
+	UpdatedAt        time.Time            `json:"updated_at"`
+}
+
+type EmergencyContacts struct {
+	UserID                   string    `json:"user_id"`
+	PrimaryClinicName        string    `json:"primary_clinic_name"`
+	PrimaryClinicPhone       string    `json:"primary_clinic_phone"`
+	PrimaryClinicAddress     string    `json:"primary_clinic_address"`
+	EmergencyHospitalName    string    `json:"emergency_hospital_name"`
+	EmergencyHospitalPhone   string    `json:"emergency_hospital_phone"`
+	EmergencyHospitalAddress string    `json:"emergency_hospital_address"`
+	AssignedSpecialistName   string    `json:"assigned_specialist_name"`
+	AssignedSpecialistPhone  string    `json:"assigned_specialist_phone"`
+	PoisonControlPhone       string    `json:"poison_control_phone"`
+	CreatedAt                time.Time `json:"created_at"`
+	UpdatedAt                time.Time `json:"updated_at"`
+}
+
+type HouseholdCaregiver struct {
+	ID              string    `json:"id"`
+	UserID          string    `json:"user_id"`
+	Name            string    `json:"name"`
+	Role            string    `json:"role"`
+	Phone           string    `json:"phone,omitempty"`
+	Email           string    `json:"email,omitempty"`
+	CanLogIncidents bool      `json:"can_log_incidents"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+type AggregateHouseholdStats struct {
+	UserID                   string `json:"user_id"`
+	TotalPetsEnrolled        int    `json:"total_pets_enrolled"`
+	CurrentCheckInStreakDays int    `json:"current_checkin_streak_days"`
+	TotalTrainingSessions    int    `json:"total_training_sessions"`
+	TotalBadgesUnlocked      int    `json:"total_badges_unlocked"`
 }

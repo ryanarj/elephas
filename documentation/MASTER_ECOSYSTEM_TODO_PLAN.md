@@ -66,6 +66,24 @@
 - [x] **Database Pool Tuning**: Configured `SetMaxOpenConns`, `SetMaxIdleConns`, `SetConnMaxLifetime`, `SetConnMaxIdleTime` (`internal/database/db.go`).
 - [ ] **Live IdP Environment Toggle**: Set `AUTH_MODE=oidc` with production Supabase Project credentials once deployed.
 
+### 2.4 Owner Account, Household Dynamics & Caregiver Team API
+- [x] **Database Migration (`migrations/000004_add_household_and_owner_profile.*.sql`)**:
+  - `handler_experience_type` & `household_environment_type` PostgreSQL enums.
+  - `user_households`, `emergency_contacts`, `household_caregivers` tables.
+  - Added `handler_experience` column to `users`.
+- [x] **Domain Models (`internal/domain/models.go`)**:
+  - `HandlerExperience`, `HouseholdEnvironment`, `HouseholdProfile`, `EmergencyContacts`, `HouseholdCaregiver`, `AggregateHouseholdStats`.
+- [x] **Repository Layer (`internal/repository/`)**:
+  - `UserRepository.UpdateUserProfile` for profile & experience level updates.
+  - `HouseholdRepository`: Upsert/get household dynamics, emergency triage contacts, caregiver CRUD, and multi-pet streak/session aggregate stats (`household_repo.go`).
+- [x] **REST API Handlers & Router (`internal/handler/`, `internal/server/`)**:
+  - `GET` & `PATCH /v1/users/me/profile`
+  - `GET` & `PUT /v1/users/me/household`
+  - `GET` & `PUT /v1/users/me/emergency-contacts`
+  - `GET`, `POST`, & `DELETE /v1/users/me/caregivers`
+  - `GET /v1/users/me/aggregate-stats`
+- [x] **Unit & Mock Test Suite**: 100% passing tests for repository and handlers with race detection.
+
 ---
 
 ## 3. Track 2: Containerization & Cloud Infrastructure (`elephas`)
