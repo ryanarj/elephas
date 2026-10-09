@@ -51,12 +51,12 @@ type HarmonyInfo struct {
 
 // LifetimeTrajectory summarizes longitudinal behavioral health
 type LifetimeTrajectory struct {
-	DaysTracked            int     `json:"days_tracked"`
-	LifetimeAverageFAS     float64 `json:"lifetime_average_fas"`
-	LifetimeFASDelta       float64 `json:"lifetime_fas_delta"`
-	CalmSuccessRate        float64 `json:"calm_success_rate"`
-	TotalCheckins          int     `json:"total_checkins"`
-	TotalIncidents         int     `json:"total_incidents"`
+	DaysTracked           int     `json:"days_tracked"`
+	LifetimeAverageFAS    float64 `json:"lifetime_average_fas"`
+	LifetimeFASDelta      float64 `json:"lifetime_fas_delta"`
+	CalmSuccessRate       float64 `json:"calm_success_rate"`
+	TotalCheckins         int     `json:"total_checkins"`
+	TotalIncidents        int     `json:"total_incidents"`
 	TotalTrainingSessions int     `json:"total_training_sessions"`
 }
 
@@ -70,12 +70,12 @@ type CelebrationsInfo struct {
 
 // LifetimeSummaryResponse is the comprehensive summary payload for the client
 type LifetimeSummaryResponse struct {
-	LifeStage           LifeStageInfo       `json:"life_stage"`
-	HumanAgeEquivalent  int                 `json:"human_age_equivalent"`
-	RescueJourney       *RescueJourneyInfo  `json:"rescue_journey,omitempty"`
-	Harmony             HarmonyInfo         `json:"harmony"`
-	Trajectory          LifetimeTrajectory  `json:"trajectory"`
-	Celebrations        CelebrationsInfo    `json:"celebrations"`
+	LifeStage          LifeStageInfo      `json:"life_stage"`
+	HumanAgeEquivalent int                `json:"human_age_equivalent"`
+	RescueJourney      *RescueJourneyInfo `json:"rescue_journey,omitempty"`
+	Harmony            HarmonyInfo        `json:"harmony"`
+	Trajectory         LifetimeTrajectory `json:"trajectory"`
+	Celebrations       CelebrationsInfo   `json:"celebrations"`
 }
 
 // LifetimeBadgeDTO represents an unlockable achievement
@@ -656,4 +656,3 @@ func EvaluateBadges(input BadgeEvaluationInput, unlockedMap map[string]time.Time
 
 	return badges
 }
-

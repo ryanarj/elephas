@@ -241,4 +241,3 @@ func TestGetLifetimeTimeline(t *testing.T) {
 		t.Errorf("Unmet sqlmock expectations: %v", err)
 	}
 }
-

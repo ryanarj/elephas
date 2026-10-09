@@ -16,7 +16,7 @@ import (
 
 // WebhookEvent represents an incoming user lifecycle event from an external IdP (Supabase, Clerk, Auth0).
 type WebhookEvent struct {
-	Type string       `json:"type"`
+	Type string      `json:"type"`
 	Data domain.User `json:"data"`
 }
 

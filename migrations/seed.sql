@@ -1,0 +1,138 @@
+-- ==============================================================================
+-- Elephas Local Development Seed Data
+-- ==============================================================================
+
+-- 1. Insert Demo User
+INSERT INTO users (user_id, email, display_name, auth_provider, email_verified, is_active, created_at, updated_at)
+VALUES (
+    'usr_therapet_ios_client',
+    'demo.guardian@therapet.app',
+    'Alex Taylor',
+    'local',
+    true,
+    true,
+    NOW() - INTERVAL '60 days',
+    NOW()
+) ON CONFLICT (user_id) DO NOTHING;
+
+-- 2. Insert Demo Pet 1: Luna (Golden Retriever Dog, 3.5 years old, Rescue)
+INSERT INTO pet_profiles (
+    id,
+    user_id,
+    name,
+    species,
+    breed,
+    birth_date,
+    adoption_date,
+    age,
+    weight_lbs,
+    is_rescue,
+    baseline_fas,
+    dunbar_bite_level,
+    known_behaviors,
+    notes,
+    created_at,
+    updated_at
+) VALUES (
+    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    'usr_therapet_ios_client',
+    'Luna',
+    'Dog',
+    'Golden Retriever',
+    CURRENT_DATE - INTERVAL '3 years 6 months',
+    CURRENT_DATE - INTERVAL '1 year',
+    42,
+    64.50,
+    true,
+    3,
+    0,
+    '["Sound Sensitivity", "Separation Anxiety"]'::jsonb,
+    'Decompressed rescue dog. Sensitive to delivery trucks and thunderstorms.',
+    NOW() - INTERVAL '60 days',
+    NOW()
+) ON CONFLICT (id) DO NOTHING;
+
+-- 3. Insert Demo Pet 2: Mochi (Domestic Shorthair Cat, 1.5 years old)
+INSERT INTO pet_profiles (
+    id,
+    user_id,
+    name,
+    species,
+    breed,
+    birth_date,
+    adoption_date,
+    age,
+    weight_lbs,
+    is_rescue,
+    baseline_fas,
+    dunbar_bite_level,
+    known_behaviors,
+    notes,
+    created_at,
+    updated_at
+) VALUES (
+    'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b22',
+    'usr_therapet_ios_client',
+    'Mochi',
+    'Cat',
+    'Domestic Shorthair',
+    CURRENT_DATE - INTERVAL '1 year 6 months',
+    CURRENT_DATE - INTERVAL '6 months',
+    18,
+    9.20,
+    true,
+    2,
+    0,
+    '["Stranger Wariness"]'::jsonb,
+    'Calm indoor companion. Highly motivated by Churu treats.',
+    NOW() - INTERVAL '30 days',
+    NOW()
+) ON CONFLICT (id) DO NOTHING;
+
+-- 4. Behavior Triggers for Luna
+INSERT INTO behavior_triggers (id, pet_id, name, category, severity_score, threshold_distance_meters, notes)
+VALUES 
+    ('c1eebc99-9c0b-4ef8-bb6d-6bb9bd380c33', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Thunderstorm', 'Auditory', 4, 0.0, 'Pacing and panting upon barometric pressure drop'),
+    ('c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c44', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Delivery Truck', 'Auditory', 3, 15.0, 'Barks when diesel engine idles outside'),
+    ('c3eebc99-9c0b-4ef8-bb6d-6bb9bd380c55', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Leaving Keys on Table', 'Environmental', 2, 0.0, 'Pre-departure anxiety indicator')
+ON CONFLICT (id) DO NOTHING;
+
+-- 5. Daily Check-Ins for Luna (showing progressive FAS reduction from 4 -> 2)
+INSERT INTO daily_check_ins (pet_id, check_in_date, fas_score, exercise_minutes, mental_enrichment_minutes, sleep_quality, raw_tags, notes)
+VALUES
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', CURRENT_DATE - INTERVAL '5 days', 3, 45, 25, 'Normal', 'sniffari, puzzle-feeder', 'Good focus during evening walk'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', CURRENT_DATE - INTERVAL '4 days', 2, 50, 30, 'Great', 'lick-mat, calm', 'Slept through neighborhood lawnmower'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', CURRENT_DATE - INTERVAL '3 days', 3, 40, 20, 'Normal', 'flirt-pole', 'Brief startle at UPS truck'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', CURRENT_DATE - INTERVAL '2 days', 2, 55, 30, 'Great', 'decompression-walk', 'Relaxed body language all day'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', CURRENT_DATE - INTERVAL '1 day', 1, 60, 35, 'Great', 'training-win, calm-settle', 'Zero alert barking recorded today!')
+ON CONFLICT (pet_id, check_in_date) DO NOTHING;
+
+-- 6. Training Sessions
+INSERT INTO training_sessions (
+    id,
+    pet_id,
+    session_timestamp,
+    tool_type,
+    title,
+    target_duration_seconds,
+    actual_duration_seconds,
+    outcome_rating,
+    sound_trigger_name,
+    starting_volume,
+    ending_volume,
+    click_count,
+    treats_count,
+    notes
+) VALUES
+    ('d1eebc99-9c0b-4ef8-bb6d-6bb9bd380d11', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', NOW() - INTERVAL '3 days', 'departure', 'Front Door Touch & Wait', 180, 180, 'calm', NULL, NULL, NULL, 12, 12, 'Stayed settled on mat while touching doorknob'),
+    ('d2eebc99-9c0b-4ef8-bb6d-6bb9bd380d22', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', NOW() - INTERVAL '2 days', 'soundDesensitization', 'Low Rumble Thunder Audio', 300, 300, 'calm', 'Thunder', 0.15, 0.35, 18, 18, 'Maintained chewing bully stick at 35% volume'),
+    ('d3eebc99-9c0b-4ef8-bb6d-6bb9bd380d33', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', NOW() - INTERVAL '1 day', 'clicker', 'Chin Rest Duration', 240, 240, 'calm', NULL, NULL, NULL, 25, 25, 'Solid 8-second chin rest in open palm')
+ON CONFLICT (id) DO NOTHING;
+
+-- 7. Lifetime Achievement Badges
+INSERT INTO pet_lifetime_badges (pet_id, badge_id, unlocked_at)
+VALUES
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'decompression_hero', NOW() - INTERVAL '50 days'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'routine_master', NOW() - INTERVAL '35 days'),
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'forever_home', NOW() - INTERVAL '10 days')
+ON CONFLICT (pet_id, badge_id) DO NOTHING;

@@ -329,4 +329,3 @@ func TestLifetimeHandler_GetLifetimeTimeline(t *testing.T) {
 		t.Errorf("Expected life stage to be calculated and populated")
 	}
 }
-

@@ -157,14 +157,14 @@ type PetProfile struct {
 
 // Behavior Trigger Model
 type BehaviorTrigger struct {
-	ID                       string          `json:"id"`
-	PetID                    string          `json:"pet_id"`
-	Name                     string          `json:"name"`
-	Category                 TriggerCategory `json:"category"`
-	SeverityScore            int             `json:"severity_score"`
-	ThresholdDistanceMeters *float64         `json:"threshold_distance_meters,omitempty"`
-	Notes                    string          `json:"notes,omitempty"`
-	CreatedAt                time.Time       `json:"created_at"`
+	ID                      string          `json:"id"`
+	PetID                   string          `json:"pet_id"`
+	Name                    string          `json:"name"`
+	Category                TriggerCategory `json:"category"`
+	SeverityScore           int             `json:"severity_score"`
+	ThresholdDistanceMeters *float64        `json:"threshold_distance_meters,omitempty"`
+	Notes                   string          `json:"notes,omitempty"`
+	CreatedAt               time.Time       `json:"created_at"`
 }
 
 // Daily Check-In Model
@@ -290,11 +290,11 @@ type MetricsSummaryResponse struct {
 }
 
 type DailyCheckInPoint struct {
-	Date                   string       `json:"date"`
-	FASScore               int          `json:"fasScore"`
-	ExerciseMinutes        int          `json:"exerciseMinutes"`
+	Date                    string       `json:"date"`
+	FASScore                int          `json:"fasScore"`
+	ExerciseMinutes         int          `json:"exerciseMinutes"`
 	MentalEnrichmentMinutes int          `json:"mentalEnrichmentMinutes"`
-	SleepQuality           SleepQuality `json:"sleepQuality"`
+	SleepQuality            SleepQuality `json:"sleepQuality"`
 }
 
 type FASTrendSummary struct {

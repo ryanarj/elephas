@@ -156,5 +156,3 @@ func TestRouter_OwnerRoutesMounted(t *testing.T) {
 		t.Fatalf("Expected status 200 for /v1/users/me/household, got %d", rec.Code)
 	}
 }
-
-

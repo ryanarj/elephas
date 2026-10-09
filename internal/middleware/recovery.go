@@ -54,4 +54,3 @@ func RecoveryMiddlewareWithMetrics(m *metrics.Metrics) func(http.Handler) http.H
 		})
 	}
 }
-
