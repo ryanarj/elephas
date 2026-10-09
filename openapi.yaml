@@ -1,0 +1,898 @@
+openapi: 3.0.3
+info:
+  title: Elephas Clinical & Lifetime Behavioral API
+  description: >
+    Production backend microservice powering the TheraPet native iOS companion application.
+    Provides clinical behavioral analytics, longitudinal fear/anxiety/stress (FAS) tracking,
+    species-calibrated lifetime developmental engines, veterinary emergency triage, multi-handler
+    household management, and AI conversational copilot interfaces.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development environment
+  - url: https://api.therapet.app
+    description: Production Kubernetes cluster
+
+paths:
+  /health:
+    get:
+      summary: Health & connectivity check
+      description: Returns service liveness and database ping status.
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+        '503':
+          description: Service or database unhealthy
+
+  /metrics:
+    get:
+      summary: Prometheus metrics endpoint
+      description: Exposes Prometheus-compatible HTTP metrics (protected by HTTP Basic Auth).
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Plain text Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Unauthorized
+
+  /v1/webhooks/auth:
+    post:
+      summary: External IdP authentication webhook
+      description: Receives user lifecycle sync webhooks from Supabase GoTrue / external IdP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  example: user.created
+                data:
+                  $ref: '#/components/schemas/User'
+      responses:
+        '200':
+          description: Webhook processed successfully
+        '401':
+          description: Invalid webhook HMAC signature
+
+  # ---------------------------------------------------------------------------
+  # Owner & Household Endpoints
+  # ---------------------------------------------------------------------------
+  /v1/users/me/profile:
+    get:
+      summary: Get authenticated owner profile
+      description: Fetches current user profile with handler experience signalment.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized
+    patch:
+      summary: Update owner profile
+      description: Updates display name or handler experience level.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                  example: Alex Taylor
+                handler_experience:
+                  $ref: '#/components/schemas/HandlerExperience'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+
+  /v1/users/me/household:
+    get:
+      summary: Get household dynamics profile
+      description: Returns living environment, noise rating, yard access, and handling rules.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Household profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HouseholdProfile'
+    put:
+      summary: Upsert household dynamics profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdProfile'
+      responses:
+        '200':
+          description: Saved household profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HouseholdProfile'
+
+  /v1/users/me/emergency-contacts:
+    get:
+      summary: Get veterinary emergency quick-triage contacts
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Emergency contacts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContacts'
+    put:
+      summary: Upsert veterinary emergency contacts
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyContacts'
+      responses:
+        '200':
+          description: Saved emergency contacts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContacts'
+
+  /v1/users/me/caregivers:
+    get:
+      summary: List authorized household caregivers
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Caregiver team list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HouseholdCaregiver'
+    post:
+      summary: Add caregiver to household
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdCaregiver'
+      responses:
+        '201':
+          description: Caregiver added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HouseholdCaregiver'
+
+  /v1/users/me/caregivers/{caregiver_id}:
+    delete:
+      summary: Remove caregiver
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: caregiver_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Caregiver deleted
+        '404':
+          description: Caregiver not found
+
+  /v1/users/me/aggregate-stats:
+    get:
+      summary: Get multi-pet household consistency statistics
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Aggregate statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AggregateHouseholdStats'
+
+  # ---------------------------------------------------------------------------
+  # Pet Profiles
+  # ---------------------------------------------------------------------------
+  /v1/pets:
+    get:
+      summary: List owner pets
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of pet profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PetProfile'
+    post:
+      summary: Register a new pet profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetProfile'
+      responses:
+        '201':
+          description: Created pet profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PetProfile'
+
+  /v1/pets/{pet_id}:
+    get:
+      summary: Get pet profile by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pet profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PetProfile'
+        '404':
+          description: Pet not found
+    delete:
+      summary: Delete pet profile
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Pet deleted
+
+  # ---------------------------------------------------------------------------
+  # Behavioral Tracking Events
+  # ---------------------------------------------------------------------------
+  /api/v1/check-ins:
+    post:
+      summary: Log daily behavioral check-in
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyCheckIn'
+      responses:
+        '201':
+          description: Check-in saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyCheckIn'
+
+  /api/v1/incidents:
+    post:
+      summary: Log trigger reaction incident
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TriggerIncident'
+      responses:
+        '201':
+          description: Incident recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerIncident'
+
+  /api/v1/training-sessions:
+    post:
+      summary: Record training desensitization session
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingSession'
+      responses:
+        '201':
+          description: Session saved with updated adaptive metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingSessionResponse'
+
+  # ---------------------------------------------------------------------------
+  # Lifetime Behavioral Experience
+  # ---------------------------------------------------------------------------
+  /api/v1/pets/{pet_id}/lifetime/summary:
+    get:
+      summary: Get lifetime behavioral summary
+      description: Computes AAHA/AVMA life stage, human age equivalent, 3-3-3 rescue phase, and Bond Harmony XP.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lifetime behavioral summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LifetimeSummaryResponse'
+
+  /api/v1/pets/{pet_id}/lifetime/badges:
+    get:
+      summary: Get lifetime achievement badges
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of badges with unlock statuses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LifetimeBadge'
+
+  /api/v1/pets/{pet_id}/lifetime/badges/{badge_id}/unlock:
+    post:
+      summary: Unlock lifetime achievement badge
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: badge_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Badge unlocked successfully
+
+  /api/v1/pets/{pet_id}/lifetime/timeline:
+    get:
+      summary: Get chronological lifetime milestone timeline
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chronological list of lifetime events
+
+  # ---------------------------------------------------------------------------
+  # Analytics & Clinical Telehealth
+  # ---------------------------------------------------------------------------
+  /api/v1/pets/{pet_id}/metrics/summary:
+    get:
+      summary: Get clinical metrics summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Metrics summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsSummaryResponse'
+
+  /api/v1/pets/{pet_id}/analytics/fas-trend:
+    get:
+      summary: Get longitudinal FAS trend
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: timeframe_days
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+      responses:
+        '200':
+          description: FAS trend and daily data points
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FASTrendResponse'
+
+  /api/v1/pets/{pet_id}/analytics/trigger-frequency:
+    get:
+      summary: Get ranked trigger incident frequencies
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Top triggers and average reaction severity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerFrequencyResponse'
+
+  /api/v1/pets/{pet_id}/clinical-report:
+    get:
+      summary: Get comprehensive clinical veterinary behavioral report
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Telehealth-ready clinical behavioral report
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    basicAuth:
+      type: http
+      scheme: basic
+
+  schemas:
+    HandlerExperience:
+      type: string
+      enum:
+        - first_time
+        - intermediate
+        - rescue_experienced
+        - professional
+      example: intermediate
+
+    HouseholdEnvironment:
+      type: string
+      enum:
+        - quiet_suburban
+        - busy_urban_apartment
+        - home_with_kids
+        - multi_pet_home
+        - rural_farm
+      example: quiet_suburban
+
+    User:
+      type: object
+      properties:
+        user_id:
+          type: string
+          example: usr_therapet_ios_client
+        email:
+          type: string
+          format: email
+          example: guardian@therapet.app
+        display_name:
+          type: string
+          example: Alex Taylor
+        auth_provider:
+          type: string
+          example: apple
+        email_verified:
+          type: boolean
+          example: true
+        is_active:
+          type: boolean
+          example: true
+        handler_experience:
+          $ref: '#/components/schemas/HandlerExperience'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    HouseholdProfile:
+      type: object
+      properties:
+        user_id:
+          type: string
+        environment:
+          $ref: '#/components/schemas/HouseholdEnvironment'
+        has_children:
+          type: boolean
+          example: false
+        yard_access:
+          type: boolean
+          example: true
+        noise_level_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 2
+        handling_rules:
+          type: string
+          example: Always reward 4-paws-on-the-floor before greeting guests.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    EmergencyContacts:
+      type: object
+      properties:
+        user_id:
+          type: string
+        primary_clinic_name:
+          type: string
+          example: Oakwood Animal Hospital
+        primary_clinic_phone:
+          type: string
+          example: 555-0144
+        primary_clinic_address:
+          type: string
+          example: 1042 Valley Blvd, San Francisco, CA
+        emergency_hospital_name:
+          type: string
+          example: Bay Area Veterinary Specialists 24/7 ER
+        emergency_hospital_phone:
+          type: string
+          example: 555-0911
+        emergency_hospital_address:
+          type: string
+          example: 500 4th Street, San Francisco, CA
+        assigned_specialist_name:
+          type: string
+          example: Dr. Clara Adams, DVM, DACVB
+        assigned_specialist_phone:
+          type: string
+          example: 555-0188
+        poison_control_phone:
+          type: string
+          example: 888-426-4435
+
+    HouseholdCaregiver:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+        name:
+          type: string
+          example: Sam Taylor
+        role:
+          type: string
+          example: Partner / Co-Handler
+        phone:
+          type: string
+          example: 555-0199
+        email:
+          type: string
+          example: sam@example.com
+        can_log_incidents:
+          type: boolean
+          example: true
+
+    AggregateHouseholdStats:
+      type: object
+      properties:
+        user_id:
+          type: string
+        total_pets_enrolled:
+          type: integer
+          example: 2
+        current_checkin_streak_days:
+          type: integer
+          example: 7
+        total_training_sessions:
+          type: integer
+          example: 18
+        total_badges_unlocked:
+          type: integer
+          example: 5
+
+    PetProfile:
+      type: object
+      properties:
+        pet_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+        name:
+          type: string
+          example: Luna
+        species:
+          type: string
+          enum: [Dog, Cat]
+          example: Dog
+        breed:
+          type: string
+          example: Golden Retriever
+        birth_date:
+          type: string
+          format: date
+          example: '2023-04-15'
+        adoption_date:
+          type: string
+          format: date
+          example: '2023-08-01'
+        weight_lbs:
+          type: number
+          example: 64.5
+        is_rescue:
+          type: boolean
+          example: true
+        baseline_fas:
+          type: integer
+          minimum: 0
+          maximum: 5
+          example: 2
+        dunbar_bite_level:
+          type: integer
+          minimum: 0
+          maximum: 6
+          example: 0
+
+    DailyCheckIn:
+      type: object
+      properties:
+        id:
+          type: string
+        pet_id:
+          type: string
+        check_in_date:
+          type: string
+          format: date
+          example: '2026-10-08'
+        fas_score:
+          type: integer
+          minimum: 0
+          maximum: 5
+          example: 2
+        exercise_minutes:
+          type: integer
+          example: 45
+        mental_enrichment_minutes:
+          type: integer
+          example: 20
+        sleep_quality:
+          type: string
+          enum: [Poor, Normal, Great]
+          example: Great
+        raw_tags:
+          type: string
+          example: calm, sniffari
+        notes:
+          type: string
+
+    TriggerIncident:
+      type: object
+      properties:
+        id:
+          type: string
+        pet_id:
+          type: string
+        incident_timestamp:
+          type: string
+          format: date-time
+        trigger_name:
+          type: string
+          example: Delivery Truck
+        reaction_severity:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 3
+        recovery_minutes:
+          type: integer
+          example: 12
+        deescalation_strategy:
+          type: string
+          example: Scatter feeding in living room
+
+    TrainingSession:
+      type: object
+      properties:
+        id:
+          type: string
+        pet_id:
+          type: string
+        session_timestamp:
+          type: string
+          format: date-time
+        tool_type:
+          type: string
+          enum: [departure, soundDesensitization, clicker]
+        title:
+          type: string
+        target_duration_seconds:
+          type: integer
+        actual_duration_seconds:
+          type: integer
+        outcome_rating:
+          type: string
+          enum: [calm, alert, distressed]
+
+    TrainingSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        status:
+          type: string
+        updatedAdaptiveMetrics:
+          type: object
+          properties:
+            consecutiveCalmDepartures:
+              type: integer
+            nextSuggestedDurationSeconds:
+              type: integer
+
+    LifetimeSummaryResponse:
+      type: object
+      properties:
+        life_stage:
+          type: object
+        human_age_equivalent:
+          type: integer
+        rescue_journey:
+          type: object
+        harmony:
+          type: object
+        trajectory:
+          type: object
+
+    LifetimeBadge:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        icon_name:
+          type: string
+        unlocked:
+          type: boolean
+
+    MetricsSummaryResponse:
+      type: object
+      properties:
+        petId:
+          type: string
+        petName:
+          type: string
+        metrics:
+          type: object
+
+    FASTrendResponse:
+      type: object
+      properties:
+        petId:
+          type: string
+        timeframeDays:
+          type: integer
+        summary:
+          type: object
+        dataPoints:
+          type: array
+          items:
+            type: object
+
+    TriggerFrequencyResponse:
+      type: object
+      properties:
+        petId:
+          type: string
+        totalIncidentsLogged:
+          type: integer
+        topTriggers:
+          type: array
+          items:
+            type: object

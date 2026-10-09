@@ -162,11 +162,11 @@ Document all 21 REST API endpoints, query parameters, request schemas, and respo
 
 | Phase | Milestone | Status |
 | :--- | :--- | :--- |
-| **Phase 1** | Add `.gitignore` | ⏳ Pending |
-| **Phase 1** | Remove orphan root `main.go` | ⏳ Pending |
-| **Phase 1** | Add `.env.example` | ⏳ Pending |
-| **Phase 1** | Create comprehensive root `README.md` | ⏳ Pending |
-| **Phase 2** | Add `.github/workflows/ci.yml` | ⏳ Pending |
-| **Phase 2** | Add `.golangci.yml` & `make lint`, `make test-coverage` | ⏳ Pending |
-| **Phase 3** | Add `migrations/seed.sql` & migration Makefile targets | ⏳ Pending |
-| **Phase 4** | Generate OpenAPI 3.0 spec (`openapi.yaml`) | ⏳ Pending |
+| **Phase 1** | Add `.gitignore` | ✅ Completed |
+| **Phase 1** | Remove orphan root `main.go` | ✅ Completed |
+| **Phase 1** | Add `.env.example` | ✅ Completed |
+| **Phase 1** | Create comprehensive root `README.md` | ✅ Completed |
+| **Phase 2** | Add `.github/workflows/ci.yml` | ✅ Completed |
+| **Phase 2** | Add `.golangci.yml` & `make lint`, `make test-coverage` | ✅ Completed |
+| **Phase 3** | Add `migrations/seed.sql` & migration Makefile targets | ✅ Completed |
+| **Phase 4** | Generate OpenAPI 3.0 spec (`openapi.yaml`) | ✅ Completed |
