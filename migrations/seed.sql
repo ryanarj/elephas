@@ -136,3 +136,52 @@ VALUES
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'routine_master', NOW() - INTERVAL '35 days'),
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'forever_home', NOW() - INTERVAL '10 days')
 ON CONFLICT (pet_id, badge_id) DO NOTHING;
+
+-- 8. Household Dynamics, Emergency Contacts & Caregiver Team
+INSERT INTO user_households (user_id, environment, has_children, yard_access, noise_level_rating, handling_rules)
+VALUES (
+    'usr_therapet_ios_client',
+    'quiet_suburban',
+    false,
+    true,
+    2,
+    'Always reward 4-paws-on-the-floor before greeting guests.'
+) ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO emergency_contacts (
+    user_id,
+    primary_clinic_name,
+    primary_clinic_phone,
+    primary_clinic_address,
+    emergency_hospital_name,
+    emergency_hospital_phone,
+    emergency_hospital_address,
+    assigned_specialist_name,
+    assigned_specialist_phone,
+    poison_control_phone
+) VALUES (
+    'usr_therapet_ios_client',
+    'Oakwood Animal Hospital',
+    '555-0144',
+    '1042 Valley Blvd, San Francisco, CA',
+    'Bay Area Veterinary Specialists 24/7 ER',
+    '555-0911',
+    '500 4th Street, San Francisco, CA',
+    'Dr. Clara Adams, DVM, DACVB',
+    '555-0188',
+    '888-426-4435'
+) ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO household_caregivers (
+    id,
+    user_id,
+    name,
+    role,
+    phone,
+    email,
+    can_log_incidents
+) VALUES
+    ('c1eebc99-9c0b-4ef8-bb6d-6bb9bd380c11', 'usr_therapet_ios_client', 'Sam Taylor', 'Partner / Co-Handler', '555-0199', 'sam@example.com', true),
+    ('c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c22', 'usr_therapet_ios_client', 'Morgan Reed', 'Dog Walker (Fear Free Certified)', '555-0155', 'morgan@sfpackwalks.com', true)
+ON CONFLICT (id) DO NOTHING;
+

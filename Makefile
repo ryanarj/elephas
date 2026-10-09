@@ -51,5 +51,11 @@ compose-down: ## Stop Docker Compose services and clean up containers
 compose-logs: ## Tail logs from all Docker Compose services
 	docker compose logs -f
 
+seed: ## Seed local PostgreSQL database with development dataset
+	@which psql > /dev/null && psql "$(DATABASE_URL)" -f migrations/seed.sql || echo "psql CLI not found. Try 'make seed-docker' if using docker-compose."
+
+seed-docker: ## Seed database inside docker compose container
+	docker compose exec -T db psql -U elephas -d elephas_db -f - < migrations/seed.sql
+
 clean: ## Clean built binaries, coverage artifacts and temporary files
 	rm -rf bin/ coverage.out coverage.html
