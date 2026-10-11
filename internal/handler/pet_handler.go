@@ -8,14 +8,21 @@ import (
 	"elephas/internal/logger"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 type PetHandler struct {
-	petRepo *repository.PetRepository
+	petRepo  *repository.PetRepository
+	resolver *subscription.EntitlementResolver
 }
 
 func NewPetHandler(petRepo *repository.PetRepository) *PetHandler {
 	return &PetHandler{petRepo: petRepo}
+}
+
+func (h *PetHandler) WithEntitlementResolver(resolver *subscription.EntitlementResolver) *PetHandler {
+	h.resolver = resolver
+	return h
 }
 
 func (h *PetHandler) CreatePet(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +31,31 @@ func (h *PetHandler) CreatePet(w http.ResponseWriter, r *http.Request) {
 
 	// Ensure user exists
 	_ = h.petRepo.CreateUser(&domain.User{UserID: userID, Email: userID + "@elephas.app"})
+
+	// Check max_pets capacity
+	if h.resolver != nil && userID != "" {
+		snap, err := h.resolver.ResolveEntitlements(r.Context(), userID)
+		if err == nil {
+			maxPets := snap.Capacities["max_pets"]
+			if maxPets > 0 {
+				existing, err := h.petRepo.ListPetsByUser(userID)
+				if err == nil && len(existing) >= maxPets {
+					middleware.Respond402(w, domain.PaymentRequiredDetail{
+						Code:         domain.ErrCodeCapacityExceeded,
+						Message:      "Maximum pet profile capacity reached for current tier. Upgrade to Thrive for multi-pet household management.",
+						Feature:      "max_pets",
+						RequiredTier: domain.TierThrive,
+						CurrentTier:  snap.Tier,
+						Capacity: &domain.CapacityStatus{
+							Max:     maxPets,
+							Current: len(existing),
+						},
+					})
+					return
+				}
+			}
+		}
+	}
 
 	var pet domain.PetProfile
 	if err := json.NewDecoder(r.Body).Decode(&pet); err != nil {

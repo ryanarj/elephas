@@ -139,6 +139,87 @@ func (r *UserRepository) UpdateUserProfile(ctx context.Context, userID string, d
 	return r.GetUserByID(ctx, userID)
 }
 
+// GetUserTimezone returns the user's configured IANA timezone, defaulting to "UTC".
+func (r *UserRepository) GetUserTimezone(ctx context.Context, userID string) (string, error) {
+	if r.db == nil {
+		return "UTC", fmt.Errorf("database handle is nil")
+	}
+	var tz sql.NullString
+	err := r.db.QueryRowContext(ctx, "SELECT timezone FROM users WHERE user_id = $1", userID).Scan(&tz)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "UTC", nil
+		}
+		return "UTC", err
+	}
+	if tz.Valid && tz.String != "" {
+		return tz.String, nil
+	}
+	return "UTC", nil
+}
+
+// GetUserByAppAccountToken retrieves a user by their App Store app_account_token UUID.
+func (r *UserRepository) GetUserByAppAccountToken(ctx context.Context, token string) (*domain.User, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("database handle is nil")
+	}
+	query := `
+		SELECT user_id, email, display_name, auth_provider, email_verified, is_active, handler_experience, app_account_token::text, timezone, created_at, updated_at
+		FROM users
+		WHERE app_account_token = $1
+	`
+	var u domain.User
+	var displayName, handlerExp, appToken, tz sql.NullString
+	err := r.db.QueryRowContext(ctx, query, token).Scan(
+		&u.UserID,
+		&u.Email,
+		&displayName,
+		&u.AuthProvider,
+		&u.EmailVerified,
+		&u.IsActive,
+		&handlerExp,
+		&appToken,
+		&tz,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errors.New("user not found")
+		}
+		return nil, err
+	}
+	if displayName.Valid {
+		u.DisplayName = displayName.String
+	}
+	if handlerExp.Valid {
+		u.HandlerExperience = domain.HandlerExperience(handlerExp.String)
+	}
+	if appToken.Valid {
+		u.AppAccountToken = appToken.String
+	}
+	if tz.Valid {
+		u.Timezone = tz.String
+	}
+	return &u, nil
+}
+
+// GetUserAppAccountToken returns the app_account_token UUID string for a user.
+func (r *UserRepository) GetUserAppAccountToken(ctx context.Context, userID string) (string, error) {
+	if r.db == nil {
+		return "", fmt.Errorf("database handle is nil")
+	}
+	var token sql.NullString
+	err := r.db.QueryRowContext(ctx, "SELECT app_account_token::text FROM users WHERE user_id = $1", userID).Scan(&token)
+	if err != nil {
+		return "", err
+	}
+	if token.Valid {
+		return token.String, nil
+	}
+	return "", nil
+}
+
 // SetUserActive updates the active status of a user (e.g. on deactivation or reactivation).
 func (r *UserRepository) SetUserActive(ctx context.Context, userID string, active bool) error {
 	if r.db == nil {

@@ -131,6 +131,8 @@ type User struct {
 	EmailVerified     bool              `json:"email_verified"`
 	IsActive          bool              `json:"is_active"`
 	HandlerExperience HandlerExperience `json:"handler_experience,omitempty"`
+	AppAccountToken   string            `json:"app_account_token,omitempty"`
+	Timezone          string            `json:"timezone,omitempty"`
 	CreatedAt         time.Time         `json:"created_at"`
 	UpdatedAt         time.Time         `json:"updated_at"`
 }

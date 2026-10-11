@@ -9,6 +9,7 @@ import (
 	"elephas/internal/metrics"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 type RouterOptions struct {
@@ -21,6 +22,12 @@ type RouterOptions struct {
 	LifetimeRepo      *repository.LifetimeRepository
 	UserRepo          *repository.UserRepository
 	HouseholdRepo     *repository.HouseholdRepository
+	SubRepo           *repository.SubscriptionRepository
+	CatalogRepo       *repository.TierCatalogRepository
+	UsageRepo         *repository.UsageCounterRepository
+	NotificationRepo  *repository.NotificationRepository
+	StoreKitVerifier  subscription.StoreKitVerifier
+	AppEnv            string
 	TokenVerifier     auth.TokenVerifier
 	IdentityCache     *auth.IdentityCache
 	RateLimiter       *middleware.RateLimiter
@@ -34,16 +41,21 @@ type RouterOptions struct {
 
 func NewRouter(db *sql.DB) http.Handler {
 	return NewRouterWithOptions(db, RouterOptions{
-		PetRepo:       repository.NewPetRepository(db),
-		CheckInRepo:   repository.NewCheckInRepository(db),
-		IncidentRepo:  repository.NewIncidentRepository(db),
-		TrainingRepo:  repository.NewTrainingRepository(db),
-		ConvRepo:      repository.NewConversationRepository(db),
-		MemoryRepo:    repository.NewMemoryRepository(db),
-		LifetimeRepo:  repository.NewLifetimeRepository(db),
-		UserRepo:      repository.NewUserRepository(db),
-		HouseholdRepo: repository.NewHouseholdRepository(db),
-		AuthDevMode:   true,
+		PetRepo:          repository.NewPetRepository(db),
+		CheckInRepo:      repository.NewCheckInRepository(db),
+		IncidentRepo:     repository.NewIncidentRepository(db),
+		TrainingRepo:     repository.NewTrainingRepository(db),
+		ConvRepo:         repository.NewConversationRepository(db),
+		MemoryRepo:       repository.NewMemoryRepository(db),
+		LifetimeRepo:     repository.NewLifetimeRepository(db),
+		UserRepo:         repository.NewUserRepository(db),
+		HouseholdRepo:    repository.NewHouseholdRepository(db),
+		SubRepo:          repository.NewSubscriptionRepository(db),
+		CatalogRepo:      repository.NewTierCatalogRepository(db),
+		UsageRepo:        repository.NewUsageCounterRepository(db),
+		NotificationRepo: repository.NewNotificationRepository(db),
+		AppEnv:           "development",
+		AuthDevMode:      true,
 	})
 }
 
@@ -56,11 +68,51 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 		m.RegisterDBStats(db)
 	}
 
-	petHandler := handler.NewPetHandler(opts.PetRepo)
-	checkInHandler := handler.NewCheckInHandler(opts.CheckInRepo)
+	userRepo := opts.UserRepo
+	if userRepo == nil && db != nil {
+		userRepo = repository.NewUserRepository(db)
+	}
+
+	subRepo := opts.SubRepo
+	if subRepo == nil && db != nil {
+		subRepo = repository.NewSubscriptionRepository(db)
+	}
+
+	catalogRepo := opts.CatalogRepo
+	if catalogRepo == nil && db != nil {
+		catalogRepo = repository.NewTierCatalogRepository(db)
+	}
+
+	usageRepo := opts.UsageRepo
+	if usageRepo == nil && db != nil {
+		usageRepo = repository.NewUsageCounterRepository(db)
+	}
+
+	notifRepo := opts.NotificationRepo
+	if notifRepo == nil && db != nil {
+		notifRepo = repository.NewNotificationRepository(db)
+	}
+
+	resolver := subscription.NewEntitlementResolver(subRepo, catalogRepo, usageRepo, userRepo)
+	quotaSvc := subscription.NewQuotaService(usageRepo, userRepo, resolver)
+
+	verifier := opts.StoreKitVerifier
+	if verifier == nil {
+		if opts.AppEnv != "production" {
+			verifier, _ = subscription.NewDevMockStoreKitVerifier(opts.AppEnv)
+		} else {
+			verifier = subscription.NewAppleStoreKitVerifier(opts.AppEnv)
+		}
+	}
+
+	processor := subscription.NewNotificationProcessor(notifRepo, subRepo, userRepo, verifier, resolver)
+
+	petHandler := handler.NewPetHandler(opts.PetRepo).WithEntitlementResolver(resolver)
+	checkInHandler := handler.NewCheckInHandler(opts.CheckInRepo).WithQuotaService(quotaSvc)
 	incidentHandler := handler.NewIncidentHandler(opts.IncidentRepo)
 	trainingHandler := handler.NewTrainingHandler(opts.TrainingRepo)
-	analyticsHandler := handler.NewAnalyticsHandler(opts.PetRepo, opts.CheckInRepo, opts.IncidentRepo, opts.TrainingRepo)
+	analyticsHandler := handler.NewAnalyticsHandler(opts.PetRepo, opts.CheckInRepo, opts.IncidentRepo, opts.TrainingRepo).
+		WithEntitlementResolver(resolver)
 
 	lifetimeRepo := opts.LifetimeRepo
 	if lifetimeRepo == nil && db != nil {
@@ -69,19 +121,18 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	lifetimeHandler := handler.NewLifetimeHandler(opts.PetRepo, lifetimeRepo, opts.CheckInRepo)
 
 	convHandler := handler.NewConversationHandler(opts.ConvRepo, opts.MemoryRepo).
-		WithLifetime(opts.PetRepo, lifetimeRepo)
+		WithLifetime(opts.PetRepo, lifetimeRepo).
+		WithQuotaService(quotaSvc)
 	memoryHandler := handler.NewMemoryHandler(opts.MemoryRepo)
-
-	userRepo := opts.UserRepo
-	if userRepo == nil && db != nil {
-		userRepo = repository.NewUserRepository(db)
-	}
 
 	householdRepo := opts.HouseholdRepo
 	if householdRepo == nil && db != nil {
 		householdRepo = repository.NewHouseholdRepository(db)
 	}
 	ownerHandler := handler.NewOwnerHandler(userRepo, householdRepo)
+
+	subHandler := handler.NewSubscriptionHandler(resolver, subRepo, verifier, userRepo)
+	asnHandler := handler.NewAppStoreWebhookHandler(processor)
 
 	identCache := opts.IdentityCache
 	if identCache == nil {
@@ -133,6 +184,14 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/analytics/fas-trend", analyticsHandler.GetFASTrend)
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/analytics/trigger-frequency", analyticsHandler.GetTriggerFrequency)
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/clinical-report", analyticsHandler.GetClinicalReport)
+	mux.HandleFunc("GET /api/v1/pets/{pet_id}/clinical-report/pdf", analyticsHandler.GetClinicalReportPDF)
+
+	// Subscription & Entitlement Endpoints
+	mux.HandleFunc("GET /v1/users/me/entitlements", subHandler.GetEntitlements)
+	mux.HandleFunc("POST /v1/subscriptions/verify", subHandler.VerifyTransaction)
+	mux.HandleFunc("GET /v1/subscriptions/history", subHandler.GetHistory)
+	mux.HandleFunc("POST /admin/users/{user_id}/comp", subHandler.AdminCompGrant)
+	mux.HandleFunc("POST /v1/webhooks/appstore", asnHandler.HandleWebhook)
 
 	// Lifetime Experience Endpoints
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/lifetime/summary", lifetimeHandler.GetLifetimeSummary)

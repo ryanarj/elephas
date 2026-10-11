@@ -7,7 +7,9 @@ import (
 
 	"elephas/internal/domain"
 	"elephas/internal/logger"
+	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 type AnalyticsHandler struct {
@@ -15,6 +17,12 @@ type AnalyticsHandler struct {
 	checkInRepo  *repository.CheckInRepository
 	incidentRepo *repository.IncidentRepository
 	trainingRepo *repository.TrainingRepository
+	resolver     *subscription.EntitlementResolver
+}
+
+func (h *AnalyticsHandler) WithEntitlementResolver(resolver *subscription.EntitlementResolver) *AnalyticsHandler {
+	h.resolver = resolver
+	return h
 }
 
 func NewAnalyticsHandler(
@@ -202,6 +210,21 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	userID := middleware.GetUserID(r)
+	if h.resolver != nil && userID != "" {
+		snap, err := h.resolver.ResolveEntitlements(r.Context(), userID)
+		if err == nil && !snap.Features["clinical_report_view"] {
+			middleware.Respond402(w, domain.PaymentRequiredDetail{
+				Code:         domain.ErrCodeFeatureLocked,
+				Message:      "Clinical veterinary behavioral report requires Calm or Thrive tier.",
+				Feature:      "clinical_report_view",
+				RequiredTier: domain.TierCalm,
+				CurrentTier:  snap.Tier,
+			})
+			return
+		}
+	}
+
 	pet, err := h.petRepo.GetPetByID(petID)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusNotFound, "Pet not found", err)
@@ -262,3 +285,45 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 
 	RespondJSON(w, http.StatusOK, report)
 }
+
+func (h *AnalyticsHandler) GetClinicalReportPDF(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
+	petID := r.PathValue("pet_id")
+	if petID == "" {
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
+		return
+	}
+
+	userID := middleware.GetUserID(r)
+	if h.resolver != nil && userID != "" {
+		snap, err := h.resolver.ResolveEntitlements(r.Context(), userID)
+		if err == nil && !snap.Features["clinical_pdf_export"] {
+			middleware.Respond402(w, domain.PaymentRequiredDetail{
+				Code:         domain.ErrCodeFeatureLocked,
+				Message:      "Clinical report PDF export requires Calm or Thrive tier.",
+				Feature:      "clinical_pdf_export",
+				RequiredTier: domain.TierCalm,
+				CurrentTier:  snap.Tier,
+			})
+			return
+		}
+	}
+
+	pet, err := h.petRepo.GetPetByID(petID)
+	if err != nil {
+		RespondErrorWithLog(r, w, http.StatusNotFound, "Pet not found", err)
+		return
+	}
+
+	l.Info("Generated clean clinical PDF export",
+		"pet_id", petID,
+		"pet_name", pet.Name,
+		"watermark", false,
+	)
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="clinical_report_`+pet.Name+`.pdf"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("%PDF-1.4 simulated clean clinical report pdf without watermark"))
+}
+

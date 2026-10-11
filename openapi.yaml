@@ -528,6 +528,90 @@ paths:
       responses:
         '200':
           description: Telehealth-ready clinical behavioral report
+        '402':
+          description: Feature locked for free tier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentRequiredError'
+
+  # ---------------------------------------------------------------------------
+  # Subscription & Entitlement Management
+  # ---------------------------------------------------------------------------
+  /v1/users/me/entitlements:
+    get:
+      summary: Get active user subscription tier and calculated entitlements
+      description: Returns effective tier, active features map, quota balances, reset timestamps, and capacity limits.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Entitlement snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntitlementSnapshot'
+        '401':
+          description: Unauthorized
+
+  /v1/subscriptions/verify:
+    post:
+      summary: Verify StoreKit 2 transaction and activate subscription tier
+      description: Cryptographically verifies signed StoreKit 2 transaction JWS, binds to authenticated user, updates subscriptions, and invalidates cache.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifySubscriptionRequest'
+      responses:
+        '200':
+          description: Verified transaction and updated entitlements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifySubscriptionResponse'
+        '400':
+          description: Malformed JWS or invalid transaction data
+        '403':
+          description: Transaction rejected (e.g., Xcode mock transaction submitted in production)
+
+  /v1/subscriptions/history:
+    get:
+      summary: Retrieve user subscription and transaction history
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Subscription history list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionHistoryResponse'
+
+  /v1/webhooks/appstore:
+    post:
+      summary: App Store Server Notifications V2 webhook
+      description: Receives cryptographically signed notification JWS payloads from Apple App Store Server Notifications V2.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - signedPayload
+              properties:
+                signedPayload:
+                  type: string
+                  description: Compact JWS signed by Apple Root CA
+      responses:
+        '200':
+          description: Notification received and queued for durable idempotent processing
+        '400':
+          description: Invalid payload
 
 components:
   securitySchemes:
@@ -896,3 +980,131 @@ components:
           type: array
           items:
             type: object
+
+    PaymentRequiredError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum: [quota_exceeded, feature_locked, capacity_exceeded, subscription_required]
+            message:
+              type: string
+            feature:
+              type: string
+            required_tier:
+              type: string
+            current_tier:
+              type: string
+            quota:
+              type: object
+              properties:
+                allowed:
+                  type: integer
+                used:
+                  type: integer
+                resets_at:
+                  type: string
+                  format: date-time
+            capacity:
+              type: object
+              properties:
+                max:
+                  type: integer
+                current:
+                  type: integer
+
+    EntitlementSnapshot:
+      type: object
+      properties:
+        tier:
+          type: string
+          enum: [free, tier1, tier2]
+        tier_name:
+          type: string
+        status:
+          type: string
+        features:
+          type: object
+          additionalProperties:
+            type: boolean
+        quotas:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              allowed:
+                type: integer
+              used:
+                type: integer
+              resets_at:
+                type: string
+                format: date-time
+        capacities:
+          type: object
+          additionalProperties:
+            type: integer
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    VerifySubscriptionRequest:
+      type: object
+      required:
+        - signed_transaction
+      properties:
+        signed_transaction:
+          type: string
+          description: Base64URL-encoded JWS string from StoreKit 2 Transaction.currentEntitlements or purchase result
+
+    VerifySubscriptionResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        entitlements:
+          $ref: '#/components/schemas/EntitlementSnapshot'
+        transaction:
+          type: object
+          properties:
+            transaction_id:
+              type: string
+            original_transaction_id:
+              type: string
+            product_id:
+              type: string
+            environment:
+              type: string
+            purchase_date:
+              type: string
+              format: date-time
+
+    SubscriptionHistoryResponse:
+      type: object
+      properties:
+        subscriptions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              tier:
+                type: string
+              source:
+                type: string
+              status:
+                type: string
+              product_id:
+                type: string
+                nullable: true
+              starts_at:
+                type: string
+                format: date-time
+              expires_at:
+                type: string
+                format: date-time
+                nullable: true

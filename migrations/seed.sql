@@ -185,3 +185,39 @@ INSERT INTO household_caregivers (
     ('c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c22', 'usr_therapet_ios_client', 'Morgan Reed', 'Dog Walker (Fear Free Certified)', '555-0155', 'morgan@sfpackwalks.com', true)
 ON CONFLICT (id) DO NOTHING;
 
+-- ==============================================================================
+-- Subscription & Entitlement Test Accounts (Non-Production Testing)
+-- ==============================================================================
+
+INSERT INTO users (user_id, email, display_name, auth_provider, email_verified, is_active, timezone, created_at, updated_at)
+VALUES 
+    ('usr_test_free', 'free@test.therapet.app', 'Test Free User', 'local', true, true, 'UTC', NOW() - INTERVAL '30 days', NOW()),
+    ('usr_test_free_maxed', 'free.maxed@test.therapet.app', 'Test Free Maxed', 'local', true, true, 'UTC', NOW() - INTERVAL '30 days', NOW()),
+    ('usr_test_tier1', 'calm@test.therapet.app', 'Test Calm Monthly', 'local', true, true, 'America/New_York', NOW() - INTERVAL '30 days', NOW()),
+    ('usr_test_tier1_trial', 'calm.trial@test.therapet.app', 'Test Calm Trial', 'local', true, true, 'America/Los_Angeles', NOW() - INTERVAL '3 days', NOW()),
+    ('usr_test_tier2', 'thrive@test.therapet.app', 'Test Thrive Yearly', 'local', true, true, 'UTC', NOW() - INTERVAL '60 days', NOW()),
+    ('usr_test_tier2_grace', 'thrive.grace@test.therapet.app', 'Test Thrive Grace', 'local', true, true, 'UTC', NOW() - INTERVAL '60 days', NOW()),
+    ('usr_test_expired', 'expired@test.therapet.app', 'Test Expired Thrive', 'local', true, true, 'UTC', NOW() - INTERVAL '90 days', NOW()),
+    ('usr_test_grandfather', 'founder@test.therapet.app', 'Test Founding Member', 'local', true, true, 'UTC', NOW() - INTERVAL '120 days', NOW())
+ON CONFLICT (user_id) DO NOTHING;
+
+-- Seed Subscriptions for Test Accounts
+INSERT INTO subscriptions (
+    user_id, source, tier, product_id, original_transaction_id, status, starts_at, expires_at, grace_period_expires_at, comp_reason, campaign_id, environment
+) VALUES
+    ('usr_test_tier1', 'appstore', 'tier1', 'com.therapet.tier1.monthly', 'tx_test_t1_orig', 'active', NOW() - INTERVAL '15 days', NOW() + INTERVAL '15 days', NULL, NULL, NULL, 'sandbox'),
+    ('usr_test_tier1_trial', 'appstore', 'tier1', 'com.therapet.tier1.monthly', 'tx_test_t1_trial_orig', 'in_trial', NOW() - INTERVAL '3 days', NOW() + INTERVAL '4 days', NULL, NULL, NULL, 'sandbox'),
+    ('usr_test_tier2', 'appstore', 'tier2', 'com.therapet.tier2.yearly', 'tx_test_t2_orig', 'active', NOW() - INTERVAL '30 days', NOW() + INTERVAL '335 days', NULL, NULL, NULL, 'sandbox'),
+    ('usr_test_tier2_grace', 'appstore', 'tier2', 'com.therapet.tier2.monthly', 'tx_test_t2_grace_orig', 'in_grace_period', NOW() - INTERVAL '32 days', NOW() - INTERVAL '2 days', NOW() + INTERVAL '14 days', NULL, NULL, 'sandbox'),
+    ('usr_test_expired', 'appstore', 'tier2', 'com.therapet.tier2.monthly', 'tx_test_expired_orig', 'expired', NOW() - INTERVAL '60 days', NOW() - INTERVAL '30 days', NULL, NULL, NULL, 'sandbox'),
+    ('usr_test_grandfather', 'comp', 'tier2', NULL, NULL, 'active', NOW() - INTERVAL '10 days', NOW() + INTERVAL '80 days', NULL, 'grandfather', 'founding_member_3m', 'production')
+ON CONFLICT DO NOTHING;
+
+-- Seed Quota Counters for usr_test_free_maxed (exhausted: 1/1 check-in, 3/3 AI messages)
+INSERT INTO usage_counters (
+    user_id, feature_key, resource_id, window_start, window_end, count, reserved
+) VALUES
+    ('usr_test_free_maxed', 'daily_check_ins', '', DATE_TRUNC('day', NOW()), DATE_TRUNC('day', NOW()) + INTERVAL '1 day', 1, 0),
+    ('usr_test_free_maxed', 'ai_messages', '', DATE_TRUNC('day', NOW()), DATE_TRUNC('day', NOW()) + INTERVAL '1 day', 3, 0)
+ON CONFLICT (user_id, feature_key, resource_id, window_start) DO UPDATE SET count = EXCLUDED.count;
+

@@ -11,6 +11,7 @@ import (
 	"elephas/internal/logger"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 type ConversationHandler struct {
@@ -18,6 +19,7 @@ type ConversationHandler struct {
 	memoryRepo   *repository.MemoryRepository
 	petRepo      *repository.PetRepository
 	lifetimeRepo *repository.LifetimeRepository
+	quotaSvc     *subscription.QuotaService
 }
 
 func NewConversationHandler(convRepo *repository.ConversationRepository, memoryRepo *repository.MemoryRepository) *ConversationHandler {
@@ -25,6 +27,11 @@ func NewConversationHandler(convRepo *repository.ConversationRepository, memoryR
 		convRepo:   convRepo,
 		memoryRepo: memoryRepo,
 	}
+}
+
+func (h *ConversationHandler) WithQuotaService(quotaSvc *subscription.QuotaService) *ConversationHandler {
+	h.quotaSvc = quotaSvc
+	return h
 }
 
 func (h *ConversationHandler) WithLifetime(petRepo *repository.PetRepository, lifetimeRepo *repository.LifetimeRepository) *ConversationHandler {
@@ -239,6 +246,26 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
 		return
+	}
+
+	// Check and reserve ai_messages quota
+	if h.quotaSvc != nil && userID != "" {
+		allowed, resetsAt, err := h.quotaSvc.ReserveQuota(r.Context(), userID, "ai_messages", "")
+		if err == nil && !allowed {
+			middleware.Respond402(w, domain.PaymentRequiredDetail{
+				Code:         domain.ErrCodeQuotaExceeded,
+				Message:      "Daily AI copilot message allowance reached for current tier. Upgrade to Calm for expanded messaging.",
+				Feature:      "ai_messages",
+				RequiredTier: domain.TierCalm,
+				CurrentTier:  domain.TierFree,
+				Quota: &domain.QuotaStatusError{
+					Allowed:  3,
+					Used:     3,
+					ResetsAt: resetsAt,
+				},
+			})
+			return
+		}
 	}
 
 	// 1. Save user message

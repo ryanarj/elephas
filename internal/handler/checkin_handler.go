@@ -7,15 +7,23 @@ import (
 
 	"elephas/internal/domain"
 	"elephas/internal/logger"
+	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 type CheckInHandler struct {
 	checkInRepo *repository.CheckInRepository
+	quotaSvc    *subscription.QuotaService
 }
 
 func NewCheckInHandler(checkInRepo *repository.CheckInRepository) *CheckInHandler {
 	return &CheckInHandler{checkInRepo: checkInRepo}
+}
+
+func (h *CheckInHandler) WithQuotaService(quotaSvc *subscription.QuotaService) *CheckInHandler {
+	h.quotaSvc = quotaSvc
+	return h
 }
 
 func (h *CheckInHandler) PostCheckIn(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +42,26 @@ func (h *CheckInHandler) PostCheckIn(w http.ResponseWriter, r *http.Request) {
 
 	if ci.CheckInDate == "" {
 		ci.CheckInDate = time.Now().Format("2006-01-02")
+	}
+
+	userID := middleware.GetUserID(r)
+	if h.quotaSvc != nil && userID != "" {
+		allowed, status, err := h.quotaSvc.ConsumeQuota(r.Context(), userID, "daily_check_ins", ci.PetID, 1)
+		if err == nil && !allowed {
+			middleware.Respond402(w, domain.PaymentRequiredDetail{
+				Code:         domain.ErrCodeQuotaExceeded,
+				Message:      "Daily check-in limit reached for Essentials tier. Upgrade to Calm for multiple check-ins.",
+				Feature:      "daily_check_ins",
+				RequiredTier: domain.TierCalm,
+				CurrentTier:  domain.TierFree,
+				Quota: &domain.QuotaStatusError{
+					Allowed:  status.Allowed,
+					Used:     status.Used,
+					ResetsAt: status.ResetsAt,
+				},
+			})
+			return
+		}
 	}
 
 	if err := h.checkInRepo.UpsertCheckIn(&ci); err != nil {
