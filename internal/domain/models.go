@@ -39,6 +39,7 @@ const (
 	ToolDeparture            TrainingTool = "departure"
 	ToolSoundDesensitization TrainingTool = "soundDesensitization"
 	ToolClicker              TrainingTool = "clicker"
+	ToolCarrier              TrainingTool = "carrier"
 )
 
 // Session Outcome Enum

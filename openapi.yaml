@@ -889,7 +889,7 @@ components:
           format: date-time
         tool_type:
           type: string
-          enum: [departure, soundDesensitization, clicker]
+          enum: [departure, soundDesensitization, clicker, carrier]
         title:
           type: string
         target_duration_seconds:
