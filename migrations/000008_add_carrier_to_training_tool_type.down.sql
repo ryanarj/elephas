@@ -1,0 +1,2 @@
+-- 000008_add_carrier_to_training_tool_type.down.sql
+-- Note: PostgreSQL does not support removing values from an ENUM type directly without rebuilding the type.
