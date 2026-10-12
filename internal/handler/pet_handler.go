@@ -32,31 +32,6 @@ func (h *PetHandler) CreatePet(w http.ResponseWriter, r *http.Request) {
 	// Ensure user exists
 	_ = h.petRepo.CreateUser(&domain.User{UserID: userID, Email: userID + "@elephas.app"})
 
-	// Check max_pets capacity
-	if h.resolver != nil && userID != "" {
-		snap, err := h.resolver.ResolveEntitlements(r.Context(), userID)
-		if err == nil {
-			maxPets := snap.Capacities["max_pets"]
-			if maxPets > 0 {
-				existing, err := h.petRepo.ListPetsByUser(userID)
-				if err == nil && len(existing) >= maxPets {
-					middleware.Respond402(w, domain.PaymentRequiredDetail{
-						Code:         domain.ErrCodeCapacityExceeded,
-						Message:      "Maximum pet profile capacity reached for current tier. Upgrade to Thrive for multi-pet household management.",
-						Feature:      "max_pets",
-						RequiredTier: domain.TierThrive,
-						CurrentTier:  snap.Tier,
-						Capacity: &domain.CapacityStatus{
-							Max:     maxPets,
-							Current: len(existing),
-						},
-					})
-					return
-				}
-			}
-		}
-	}
-
 	var pet domain.PetProfile
 	if err := json.NewDecoder(r.Body).Decode(&pet); err != nil {
 		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
@@ -69,6 +44,42 @@ func (h *PetHandler) CreatePet(w http.ResponseWriter, r *http.Request) {
 	}
 	if pet.BaselineFAS == 0 {
 		pet.BaselineFAS = 2
+	}
+
+	// Check max_pets capacity (only for brand new pet profiles)
+	if h.resolver != nil && userID != "" {
+		snap, err := h.resolver.ResolveEntitlements(r.Context(), userID)
+		if err == nil {
+			maxPets := snap.Capacities["max_pets"]
+			if maxPets > 0 {
+				existing, err := h.petRepo.ListPetsByUser(userID)
+				if err == nil {
+					isExisting := false
+					if pet.ID != "" {
+						for _, p := range existing {
+							if p.ID == pet.ID {
+								isExisting = true
+								break
+							}
+						}
+					}
+					if !isExisting && len(existing) >= maxPets {
+						middleware.Respond402(w, domain.PaymentRequiredDetail{
+							Code:         domain.ErrCodeCapacityExceeded,
+							Message:      "Maximum pet profile capacity reached for current tier. Upgrade to Thrive for multi-pet household management.",
+							Feature:      "max_pets",
+							RequiredTier: domain.TierThrive,
+							CurrentTier:  snap.Tier,
+							Capacity: &domain.CapacityStatus{
+								Max:     maxPets,
+								Current: len(existing),
+							},
+						})
+						return
+					}
+				}
+			}
+		}
 	}
 
 	if err := h.petRepo.CreatePet(&pet); err != nil {
@@ -85,6 +96,48 @@ func (h *PetHandler) CreatePet(w http.ResponseWriter, r *http.Request) {
 	)
 
 	RespondJSON(w, http.StatusCreated, pet)
+}
+
+func (h *PetHandler) UpdatePet(w http.ResponseWriter, r *http.Request) {
+	l := logger.FromContext(r.Context())
+	userID := middleware.GetUserID(r)
+	petID := r.PathValue("pet_id")
+	if petID == "" {
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Missing pet_id", nil)
+		return
+	}
+
+	var pet domain.PetProfile
+	if err := json.NewDecoder(r.Body).Decode(&pet); err != nil {
+		RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid JSON body", err)
+		return
+	}
+
+	pet.ID = petID
+	pet.UserID = userID
+	if pet.Species == "" {
+		pet.Species = domain.SpeciesDog
+	}
+	if pet.BaselineFAS == 0 {
+		pet.BaselineFAS = 2
+	}
+
+	if err := h.petRepo.UpdatePet(&pet); err != nil {
+		if err.Error() == "pet not found" {
+			RespondErrorWithLog(r, w, http.StatusNotFound, "Pet not found", err)
+			return
+		}
+		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
+		return
+	}
+
+	l.Info("Pet profile updated",
+		"pet_id", pet.ID,
+		"user_id", pet.UserID,
+		"name", pet.Name,
+	)
+
+	RespondJSON(w, http.StatusOK, pet)
 }
 
 func (h *PetHandler) ListPets(w http.ResponseWriter, r *http.Request) {
