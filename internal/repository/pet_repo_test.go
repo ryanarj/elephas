@@ -76,6 +76,20 @@ func TestCreatePet(t *testing.T) {
 				id, user_id, name, species, breed, birth_date, adoption_date, age, weight_lbs, is_rescue, baseline_fas, dunbar_bite_level, known_behaviors, notes, created_at, updated_at
 			)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+			ON CONFLICT (id) DO UPDATE SET
+				name = EXCLUDED.name,
+				species = EXCLUDED.species,
+				breed = EXCLUDED.breed,
+				birth_date = EXCLUDED.birth_date,
+				adoption_date = EXCLUDED.adoption_date,
+				age = EXCLUDED.age,
+				weight_lbs = EXCLUDED.weight_lbs,
+				is_rescue = EXCLUDED.is_rescue,
+				baseline_fas = EXCLUDED.baseline_fas,
+				dunbar_bite_level = EXCLUDED.dunbar_bite_level,
+				known_behaviors = EXCLUDED.known_behaviors,
+				notes = EXCLUDED.notes,
+				updated_at = NOW()
 			RETURNING id, created_at, updated_at
 		`)).
 			WithArgs(
@@ -320,4 +334,66 @@ func TestDeletePet(t *testing.T) {
 			t.Errorf("Unmet sqlmock expectations: %v", err)
 		}
 	})
+}
+
+func TestUpdatePet(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewPetRepository(db)
+	now := time.Now()
+	petID := "103C8776-7B41-4ECB-A3E4-FC032EB1D743"
+	userID := "usr_123"
+
+	pet := &domain.PetProfile{
+		ID:              petID,
+		UserID:          userID,
+		Name:            "Luna Updated",
+		Species:         domain.SpeciesDog,
+		Breed:           "Golden Retriever",
+		WeightLbs:       48.0,
+		IsRescue:        true,
+		BaselineFAS:     3,
+		DunbarBiteLevel: 1,
+		KnownBehaviors:  []string{"sound sensitivity"},
+		Notes:           "Updated notes",
+	}
+
+	mock.ExpectQuery(regexp.QuoteMeta(`
+		UPDATE pet_profiles SET
+			name = $1,
+			species = $2,
+			breed = $3,
+			birth_date = $4,
+			adoption_date = $5,
+			age = $6,
+			weight_lbs = $7,
+			is_rescue = $8,
+			baseline_fas = $9,
+			dunbar_bite_level = $10,
+			known_behaviors = $11,
+			notes = $12,
+			updated_at = NOW()
+		WHERE id = $13 AND user_id = $14
+		RETURNING id, created_at, updated_at
+	`)).
+		WithArgs(
+			pet.Name, pet.Species, pet.Breed, pet.BirthDate, pet.AdoptionDate, pet.Age,
+			pet.WeightLbs, pet.IsRescue, pet.BaselineFAS, pet.DunbarBiteLevel,
+			sqlmock.AnyArg(), pet.Notes, pet.ID, pet.UserID,
+		).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
+			AddRow(pet.ID, now, now))
+
+	err = repo.UpdatePet(pet)
+	if err != nil {
+		t.Fatalf("UpdatePet failed: %v", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("Unmet sqlmock expectations: %v", err)
+	}
 }

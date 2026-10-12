@@ -172,6 +172,7 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("POST /v1/pets", petHandler.CreatePet)
 	mux.HandleFunc("GET /v1/pets", petHandler.ListPets)
 	mux.HandleFunc("GET /v1/pets/{pet_id}", petHandler.GetPet)
+	mux.HandleFunc("PUT /v1/pets/{pet_id}", petHandler.UpdatePet)
 	mux.HandleFunc("DELETE /v1/pets/{pet_id}", petHandler.DeletePet)
 
 	// Metrics & Events Endpoints

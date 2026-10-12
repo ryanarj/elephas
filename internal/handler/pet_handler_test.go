@@ -414,3 +414,72 @@ func TestDeletePetHandler(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdatePetHandler(t *testing.T) {
+	t.Run("success 200 OK", func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		if err != nil {
+			t.Fatalf("Failed to open mock sql: %v", err)
+		}
+		defer db.Close()
+
+		petRepo := repository.NewPetRepository(db)
+		h := NewPetHandler(petRepo)
+		mux := http.NewServeMux()
+		mux.HandleFunc("PUT /v1/pets/{pet_id}", h.UpdatePet)
+
+		now := time.Now()
+		mock.ExpectQuery(regexp.QuoteMeta(`UPDATE pet_profiles SET`)).
+			WithArgs(
+				"Luna Updated", domain.SpeciesDog, "Golden", nil, nil, nil,
+				55.0, true, 3, 1, sqlmock.AnyArg(), "Updated notes",
+				"pet-123", "usr_99XBYZ000000000000000000",
+			).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
+				AddRow("pet-123", now, now))
+
+		body := `{"name": "Luna Updated", "breed": "Golden", "weight_lbs": 55.0, "is_rescue": true, "baseline_fas": 3, "dunbar_bite_level": 1, "notes": "Updated notes"}`
+		req := httptest.NewRequest("PUT", "/v1/pets/pet-123", bytes.NewBufferString(body))
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d, body: %s", rec.Code, rec.Body.String())
+		}
+
+		var pet domain.PetProfile
+		if err := json.NewDecoder(rec.Body).Decode(&pet); err != nil {
+			t.Fatalf("Failed to decode response: %v", err)
+		}
+		if pet.ID != "pet-123" || pet.Name != "Luna Updated" {
+			t.Errorf("Unexpected updated pet: %+v", pet)
+		}
+	})
+
+	t.Run("not found 404", func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		if err != nil {
+			t.Fatalf("Failed to open mock sql: %v", err)
+		}
+		defer db.Close()
+
+		petRepo := repository.NewPetRepository(db)
+		h := NewPetHandler(petRepo)
+		mux := http.NewServeMux()
+		mux.HandleFunc("PUT /v1/pets/{pet_id}", h.UpdatePet)
+
+		mock.ExpectQuery(regexp.QuoteMeta(`UPDATE pet_profiles SET`)).
+			WillReturnError(sql.ErrNoRows)
+
+		body := `{"name": "Ghost", "breed": "Unknown", "weight_lbs": 10.0}`
+		req := httptest.NewRequest("PUT", "/v1/pets/non-existent", bytes.NewBufferString(body))
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("Expected status 404, got %d", rec.Code)
+		}
+	})
+}

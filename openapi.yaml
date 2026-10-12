@@ -295,6 +295,31 @@ paths:
                 $ref: '#/components/schemas/PetProfile'
         '404':
           description: Pet not found
+    put:
+      summary: Update pet profile by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pet_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetProfile'
+      responses:
+        '200':
+          description: Pet profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PetProfile'
+        '404':
+          description: Pet not found
     delete:
       summary: Delete pet profile
       security:
