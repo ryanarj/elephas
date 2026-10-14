@@ -19,3 +19,17 @@ func TestConnect_InvalidDSN(t *testing.T) {
 		t.Errorf("Expected returned *sql.DB to be nil on error, got %v", db)
 	}
 }
+
+func TestRunMigrations_Validation(t *testing.T) {
+	// Nil db check
+	err := RunMigrations(nil, "../../migrations")
+	if err == nil {
+		t.Fatalf("Expected error when db is nil, got nil")
+	}
+
+	// Invalid migrations directory check
+	invalidDirErr := RunMigrations(nil, "non_existent_dir_12345")
+	if invalidDirErr == nil {
+		t.Fatalf("Expected error when db or dir is invalid, got nil")
+	}
+}

@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"context"
+	"errors"
 	"regexp"
 	"testing"
 	"time"
@@ -209,6 +211,46 @@ func TestVectorSearch(t *testing.T) {
 	}
 	if results[0].MemoryID != "mem-1" || results[0].SimilarityScore != 0.88 {
 		t.Errorf("Unexpected result 0: %+v", results[0])
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("Unmet sqlmock expectations: %v", err)
+	}
+}
+
+func TestMemoryRepository_ContextCancellation(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewMemoryRepository(db)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Canceled immediately
+
+	_, err = repo.VectorSearchContext(ctx, "usr-1", "pet-1", "[0.1, 0.2, 0.3]", 5)
+	if err == nil {
+		t.Fatalf("Expected error on canceled context, got nil")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Expected context.Canceled error, got: %v", err)
+	}
+
+	m := &domain.Memory{
+		MemoryID: "mem-1",
+		UserID:   "usr-1",
+		PetID:    "pet-1",
+		Type:     "BEHAVIOR",
+		Value:    "Fear of vacuum",
+	}
+	err = repo.SaveMemoryContext(ctx, m)
+	if err == nil {
+		t.Fatalf("Expected error on canceled context, got nil")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Expected context.Canceled error, got: %v", err)
 	}
 
 	if err := mock.ExpectationsWereMet(); err != nil {

@@ -41,6 +41,12 @@ func TestLoadConfig(t *testing.T) {
 		if cfg.MetricsPath != "/metrics" {
 			t.Errorf("Expected default MetricsPath '/metrics', got '%s'", cfg.MetricsPath)
 		}
+		if cfg.DBMaxOpenConns != 10 {
+			t.Errorf("Expected default DBMaxOpenConns 10, got %d", cfg.DBMaxOpenConns)
+		}
+		if cfg.DBMaxIdleConns != 5 {
+			t.Errorf("Expected default DBMaxIdleConns 5, got %d", cfg.DBMaxIdleConns)
+		}
 	})
 
 	t.Run("environment variable overrides", func(t *testing.T) {
@@ -52,6 +58,8 @@ func TestLoadConfig(t *testing.T) {
 		os.Setenv("METRICS_USER", "grafana_user")
 		os.Setenv("METRICS_PASSWORD", "grafana_pass")
 		os.Setenv("METRICS_PATH", "/custom-metrics")
+		os.Setenv("DB_MAX_OPEN_CONNS", "15")
+		os.Setenv("DB_MAX_IDLE_CONNS", "8")
 		defer func() {
 			os.Unsetenv("PORT")
 			os.Unsetenv("DATABASE_URL")
@@ -61,6 +69,8 @@ func TestLoadConfig(t *testing.T) {
 			os.Unsetenv("METRICS_USER")
 			os.Unsetenv("METRICS_PASSWORD")
 			os.Unsetenv("METRICS_PATH")
+			os.Unsetenv("DB_MAX_OPEN_CONNS")
+			os.Unsetenv("DB_MAX_IDLE_CONNS")
 		}()
 
 		cfg := LoadConfig()
@@ -87,6 +97,12 @@ func TestLoadConfig(t *testing.T) {
 		}
 		if cfg.MetricsPath != "/custom-metrics" {
 			t.Errorf("Expected MetricsPath '/custom-metrics', got '%s'", cfg.MetricsPath)
+		}
+		if cfg.DBMaxOpenConns != 15 {
+			t.Errorf("Expected DBMaxOpenConns 15, got %d", cfg.DBMaxOpenConns)
+		}
+		if cfg.DBMaxIdleConns != 8 {
+			t.Errorf("Expected DBMaxIdleConns 8, got %d", cfg.DBMaxIdleConns)
 		}
 	})
 }

@@ -31,7 +31,7 @@ func (h *MemoryHandler) GetMemories(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 	memType := r.URL.Query().Get("type")
 
-	memories, err := h.memoryRepo.GetMemoriesByPet(petID, status, memType)
+	memories, err := h.memoryRepo.GetMemoriesByPetContext(r.Context(), petID, status, memType)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
@@ -76,7 +76,7 @@ func (h *MemoryHandler) PutMemory(w http.ResponseWriter, r *http.Request) {
 		m.Type = domain.MemoryBehavior
 	}
 
-	if err := h.memoryRepo.SaveMemory(&m); err != nil {
+	if err := h.memoryRepo.SaveMemoryContext(r.Context(), &m); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
@@ -100,7 +100,7 @@ func (h *MemoryHandler) DeleteMemory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.memoryRepo.DeleteMemory(memoryID); err != nil {
+	if err := h.memoryRepo.DeleteMemoryContext(r.Context(), memoryID); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}

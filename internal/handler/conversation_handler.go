@@ -116,7 +116,7 @@ func (h *ConversationHandler) CreateConversation(w http.ResponseWriter, r *http.
 		Status:         domain.ConversationStatusActive,
 	}
 
-	if err := h.convRepo.CreateConversation(&conv); err != nil {
+	if err := h.convRepo.CreateConversationContext(r.Context(), &conv); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
@@ -144,7 +144,7 @@ func (h *ConversationHandler) ListConversations(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	convs, err := h.convRepo.GetConversationsByUser(userID, petID, limit)
+	convs, err := h.convRepo.GetConversationsByUserContext(r.Context(), userID, petID, limit)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
@@ -174,7 +174,7 @@ func (h *ConversationHandler) DeleteConversation(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := h.convRepo.DeleteConversation(convID); err != nil {
+	if err := h.convRepo.DeleteConversationContext(r.Context(), convID); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
@@ -201,7 +201,7 @@ func (h *ConversationHandler) GetMessages(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	messages, err := h.convRepo.GetMessagesByConversation(convID, limit, beforeID)
+	messages, err := h.convRepo.GetMessagesByConversationContext(r.Context(), convID, limit, beforeID)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
@@ -234,7 +234,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 
 	userID := middleware.GetUserID(r)
 
-	conv, err := h.convRepo.GetConversationByID(convID)
+	conv, err := h.convRepo.GetConversationByIDContext(r.Context(), convID)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusNotFound, "Conversation not found", err)
 		return
@@ -279,7 +279,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		Content:        body.Content,
 		TokenCount:     len(body.Content) / 4,
 	}
-	if err := h.convRepo.InsertMessageTx(&userMsg); err != nil {
+	if err := h.convRepo.InsertMessageTxContext(r.Context(), &userMsg); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
@@ -288,6 +288,11 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	// Disable write deadline for long-running SSE stream
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -323,11 +328,17 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 
 	fullResponse := ""
 	for _, chunk := range deltas {
+		select {
+		case <-r.Context().Done():
+			l.Warn("SSE streaming aborted by client disconnect", "conversation_id", convID)
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+
 		fullResponse += chunk
 		deltaData, _ := json.Marshal(map[string]string{"delta": chunk})
 		fmt.Fprintf(w, "event: content_block_delta\ndata: %s\n\n", deltaData)
 		flusher.Flush()
-		time.Sleep(100 * time.Millisecond)
 	}
 
 	// Stream message_stop
@@ -349,7 +360,7 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		Content:        fullResponse,
 		TokenCount:     len(fullResponse) / 4,
 	}
-	_ = h.convRepo.InsertMessageTx(&assistantMsg)
+	_ = h.convRepo.InsertMessageTxContext(r.Context(), &assistantMsg)
 
 	l.Info("Completed SSE message stream",
 		"conversation_id", convID,

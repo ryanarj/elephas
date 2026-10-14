@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -16,6 +17,10 @@ func NewCheckInRepository(db *sql.DB) *CheckInRepository {
 }
 
 func (r *CheckInRepository) UpsertCheckIn(ci *domain.DailyCheckIn) error {
+	return r.UpsertCheckInContext(context.Background(), ci)
+}
+
+func (r *CheckInRepository) UpsertCheckInContext(ctx context.Context, ci *domain.DailyCheckIn) error {
 	query := `
 		INSERT INTO daily_check_ins (
 			pet_id, check_in_date, fas_score, exercise_minutes, mental_enrichment_minutes, sleep_quality, raw_tags, notes, created_at
@@ -31,7 +36,8 @@ func (r *CheckInRepository) UpsertCheckIn(ci *domain.DailyCheckIn) error {
 		RETURNING id, created_at
 	`
 
-	return r.db.QueryRow(
+	return r.db.QueryRowContext(
+		ctx,
 		query,
 		ci.PetID,
 		ci.CheckInDate,
@@ -45,6 +51,10 @@ func (r *CheckInRepository) UpsertCheckIn(ci *domain.DailyCheckIn) error {
 }
 
 func (r *CheckInRepository) GetCheckInsByPetID(petID string, days int) ([]domain.DailyCheckIn, error) {
+	return r.GetCheckInsByPetIDContext(context.Background(), petID, days)
+}
+
+func (r *CheckInRepository) GetCheckInsByPetIDContext(ctx context.Context, petID string, days int) ([]domain.DailyCheckIn, error) {
 	var query string
 	var rows *sql.Rows
 	var err error
@@ -57,7 +67,7 @@ func (r *CheckInRepository) GetCheckInsByPetID(petID string, days int) ([]domain
 			WHERE pet_id = $1 AND check_in_date >= $2
 			ORDER BY check_in_date ASC
 		`
-		rows, err = r.db.Query(query, petID, startDate)
+		rows, err = r.db.QueryContext(ctx, query, petID, startDate)
 	} else {
 		query = `
 			SELECT id, pet_id, check_in_date, fas_score, exercise_minutes, mental_enrichment_minutes, sleep_quality, raw_tags, notes, created_at
@@ -65,7 +75,7 @@ func (r *CheckInRepository) GetCheckInsByPetID(petID string, days int) ([]domain
 			WHERE pet_id = $1
 			ORDER BY check_in_date ASC
 		`
-		rows, err = r.db.Query(query, petID)
+		rows, err = r.db.QueryContext(ctx, query, petID)
 	}
 
 	if err != nil {
@@ -99,13 +109,17 @@ func (r *CheckInRepository) GetCheckInsByPetID(petID string, days int) ([]domain
 }
 
 func (r *CheckInRepository) GetCheckInDatesDescending(petID string) ([]string, error) {
+	return r.GetCheckInDatesDescendingContext(context.Background(), petID)
+}
+
+func (r *CheckInRepository) GetCheckInDatesDescendingContext(ctx context.Context, petID string) ([]string, error) {
 	query := `
 		SELECT check_in_date
 		FROM daily_check_ins
 		WHERE pet_id = $1
 		ORDER BY check_in_date DESC
 	`
-	rows, err := r.db.Query(query, petID)
+	rows, err := r.db.QueryContext(ctx, query, petID)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -16,6 +17,10 @@ func NewMemoryRepository(db *sql.DB) *MemoryRepository {
 }
 
 func (r *MemoryRepository) GetMemoriesByPet(petID string, status string, memoryType string) ([]domain.Memory, error) {
+	return r.GetMemoriesByPetContext(context.Background(), petID, status, memoryType)
+}
+
+func (r *MemoryRepository) GetMemoriesByPetContext(ctx context.Context, petID string, status string, memoryType string) ([]domain.Memory, error) {
 	query := `
 		SELECT memory_id, user_id, pet_id, type, value, status, importance, confidence, source_conversation_id, source_message_id, expires_at, created_at, updated_at
 		FROM memories
@@ -37,7 +42,7 @@ func (r *MemoryRepository) GetMemoriesByPet(petID string, status string, memoryT
 
 	query += " ORDER BY importance DESC, created_at DESC"
 
-	rows, err := r.db.Query(query, args...)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +89,10 @@ func (r *MemoryRepository) GetMemoriesByPet(petID string, status string, memoryT
 }
 
 func (r *MemoryRepository) SaveMemory(m *domain.Memory) error {
+	return r.SaveMemoryContext(context.Background(), m)
+}
+
+func (r *MemoryRepository) SaveMemoryContext(ctx context.Context, m *domain.Memory) error {
 	query := `
 		INSERT INTO memories (
 			memory_id, user_id, pet_id, type, value, status, importance, confidence, source_conversation_id, source_message_id, expires_at, created_at, updated_at
@@ -98,7 +107,8 @@ func (r *MemoryRepository) SaveMemory(m *domain.Memory) error {
 		RETURNING created_at, updated_at
 	`
 
-	return r.db.QueryRow(
+	return r.db.QueryRowContext(
+		ctx,
 		query,
 		m.MemoryID,
 		m.UserID,
@@ -115,8 +125,12 @@ func (r *MemoryRepository) SaveMemory(m *domain.Memory) error {
 }
 
 func (r *MemoryRepository) DeleteMemory(memoryID string) error {
+	return r.DeleteMemoryContext(context.Background(), memoryID)
+}
+
+func (r *MemoryRepository) DeleteMemoryContext(ctx context.Context, memoryID string) error {
 	query := `UPDATE memories SET status = 'ARCHIVED', updated_at = NOW() WHERE memory_id = $1`
-	_, err := r.db.Exec(query, memoryID)
+	_, err := r.db.ExecContext(ctx, query, memoryID)
 	return err
 }
 
@@ -130,6 +144,10 @@ type VectorSearchResult struct {
 }
 
 func (r *MemoryRepository) VectorSearch(userID string, petID string, embeddingStr string, topK int) ([]VectorSearchResult, error) {
+	return r.VectorSearchContext(context.Background(), userID, petID, embeddingStr, topK)
+}
+
+func (r *MemoryRepository) VectorSearchContext(ctx context.Context, userID string, petID string, embeddingStr string, topK int) ([]VectorSearchResult, error) {
 	query := `
 		SELECT 
 			memory_id,
@@ -147,7 +165,7 @@ func (r *MemoryRepository) VectorSearch(userID string, petID string, embeddingSt
 		LIMIT $4
 	`
 
-	rows, err := r.db.Query(query, embeddingStr, userID, petID, topK)
+	rows, err := r.db.QueryContext(ctx, query, embeddingStr, userID, petID, topK)
 	if err != nil {
 		return nil, err
 	}

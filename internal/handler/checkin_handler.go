@@ -64,7 +64,7 @@ func (h *CheckInHandler) PostCheckIn(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := h.checkInRepo.UpsertCheckIn(&ci); err != nil {
+	if err := h.checkInRepo.UpsertCheckInContext(r.Context(), &ci); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
