@@ -180,7 +180,7 @@ func (h *LifetimeHandler) GetLifetimeBadges(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Fetch streak
-	dates, _ := h.checkInRepo.GetCheckInDatesDescending(petID)
+	dates, _ := h.checkInRepo.GetCheckInDatesDescendingContext(r.Context(), petID)
 	badgeInput.ConsecutiveCheckins = domain.CalculateStreak(dates, now)
 
 	// Fetch unlocked badges from DB

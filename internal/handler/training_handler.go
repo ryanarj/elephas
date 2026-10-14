@@ -31,12 +31,12 @@ func (h *TrainingHandler) PostTrainingSession(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := h.trainingRepo.CreateTrainingSession(&ts); err != nil {
+	if err := h.trainingRepo.CreateTrainingSessionContext(r.Context(), &ts); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}
 
-	sessions, err := h.trainingRepo.GetSessionsByPetID(ts.PetID)
+	sessions, err := h.trainingRepo.GetSessionsByPetIDContext(r.Context(), ts.PetID)
 	consecutiveCalm := 0
 	if err == nil {
 		consecutiveCalm = domain.CalculateConsecutiveCalmDepartures(sessions)

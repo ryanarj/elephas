@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -286,6 +287,10 @@ func TestPostMessageStream_SSE(t *testing.T) {
 	if cacheControl != "no-cache" {
 		t.Errorf("Expected Cache-Control 'no-cache', got '%s'", cacheControl)
 	}
+	accelBuffering := rec.Header().Get("X-Accel-Buffering")
+	if accelBuffering != "no" {
+		t.Errorf("Expected X-Accel-Buffering 'no', got '%s'", accelBuffering)
+	}
 
 	// Validate event frames
 	bodyStr := rec.Body.String()
@@ -301,6 +306,50 @@ func TestPostMessageStream_SSE(t *testing.T) {
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("Unmet sqlmock expectations: %v", err)
+	}
+}
+
+func TestPostMessageStream_SSE_ClientDisconnect(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	_, mux := setupConversationHandler(db)
+	now := time.Now()
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT conversation_id, user_id, pet_id`)).
+		WithArgs("conv-1").
+		WillReturnRows(sqlmock.NewRows([]string{"conversation_id", "user_id", "pet_id", "title", "summary", "status", "created_at", "updated_at"}).
+			AddRow("conv-1", "usr_99XBYZ000000000000000000", "pet-1", "Training", "", domain.ConversationStatusActive, now, now))
+
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COALESCE(MAX(sequence_number) + 1, 1)`)).
+		WithArgs("conv-1").
+		WillReturnRows(sqlmock.NewRows([]string{"seq"}).AddRow(1))
+	mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO messages`)).
+		WithArgs(sqlmock.AnyArg(), "conv-1", "usr_99XBYZ000000000000000000", "pet-1", domain.RoleUser, "How do I train him?", sqlmock.AnyArg(), 1).
+		WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(now))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE conversations SET updated_at = NOW()`)).
+		WithArgs("conv-1").
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	body := `{"content": "How do I train him?"}`
+	req := httptest.NewRequest("POST", "/v1/conversations/conv-1/messages", bytes.NewBufferString(body)).WithContext(ctx)
+	rec := httptest.NewRecorder()
+
+	// Cancel context immediately to simulate abrupt mobile client disconnect
+	cancel()
+
+	mux.ServeHTTP(rec, req)
+
+	// Since context was canceled before/during deltas, message_stop should NOT have been reached
+	bodyStr := rec.Body.String()
+	if strings.Contains(bodyStr, "event: message_stop") {
+		t.Errorf("Expected stream to abort before message_stop when client canceled")
 	}
 }
 

@@ -53,10 +53,10 @@ func (h *AnalyticsHandler) GetMetricsSummary(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	dates, _ := h.checkInRepo.GetCheckInDatesDescending(petID)
+	dates, _ := h.checkInRepo.GetCheckInDatesDescendingContext(r.Context(), petID)
 	streak := domain.CalculateStreak(dates, time.Now())
 
-	checkIns7d, _ := h.checkInRepo.GetCheckInsByPetID(petID, 7)
+	checkIns7d, _ := h.checkInRepo.GetCheckInsByPetIDContext(r.Context(), petID, 7)
 	weeklyFAS := domain.CalculateAverageFAS(checkIns7d)
 
 	weeklyEnrichment := 0
@@ -64,9 +64,9 @@ func (h *AnalyticsHandler) GetMetricsSummary(w http.ResponseWriter, r *http.Requ
 		weeklyEnrichment += ci.MentalEnrichmentMinutes
 	}
 
-	weeklyIncidents, _ := h.incidentRepo.GetIncidentCount(petID, 7)
+	weeklyIncidents, _ := h.incidentRepo.GetIncidentCountContext(r.Context(), petID, 7)
 
-	sessions, _ := h.trainingRepo.GetSessionsByPetID(petID)
+	sessions, _ := h.trainingRepo.GetSessionsByPetIDContext(r.Context(), petID)
 	calmSuccessRate := domain.CalculateCalmSuccessRate(sessions)
 	consecutiveCalm := domain.CalculateConsecutiveCalmDepartures(sessions)
 
@@ -127,7 +127,7 @@ func (h *AnalyticsHandler) GetFASTrend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	checkIns, err := h.checkInRepo.GetCheckInsByPetID(petID, days)
+	checkIns, err := h.checkInRepo.GetCheckInsByPetIDContext(r.Context(), petID, days)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
@@ -177,7 +177,7 @@ func (h *AnalyticsHandler) GetTriggerFrequency(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	topTriggers, total, err := h.incidentRepo.GetTopTriggers(petID)
+	topTriggers, total, err := h.incidentRepo.GetTopTriggersContext(r.Context(), petID)
 	if err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
@@ -231,11 +231,11 @@ func (h *AnalyticsHandler) GetClinicalReport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	checkIns, _ := h.checkInRepo.GetCheckInsByPetID(petID, 30)
+	checkIns, _ := h.checkInRepo.GetCheckInsByPetIDContext(r.Context(), petID, 30)
 	trendDir, trendMsg, avgFAS := domain.EvaluateFASTrend(checkIns)
 
-	topTriggers, totalIncidents, _ := h.incidentRepo.GetTopTriggers(petID)
-	sessions, _ := h.trainingRepo.GetSessionsByPetID(petID)
+	topTriggers, totalIncidents, _ := h.incidentRepo.GetTopTriggersContext(r.Context(), petID)
+	sessions, _ := h.trainingRepo.GetSessionsByPetIDContext(r.Context(), petID)
 
 	now := time.Now()
 	var birthDate time.Time

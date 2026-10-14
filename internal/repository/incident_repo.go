@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -16,6 +17,10 @@ func NewIncidentRepository(db *sql.DB) *IncidentRepository {
 }
 
 func (r *IncidentRepository) CreateIncident(inc *domain.TriggerIncident) error {
+	return r.CreateIncidentContext(context.Background(), inc)
+}
+
+func (r *IncidentRepository) CreateIncidentContext(ctx context.Context, inc *domain.TriggerIncident) error {
 	query := `
 		INSERT INTO trigger_incidents (
 			pet_id, incident_timestamp, trigger_name, reaction_severity, distance_meters, recovery_minutes, deescalation_strategy, notes, created_at
@@ -28,7 +33,8 @@ func (r *IncidentRepository) CreateIncident(inc *domain.TriggerIncident) error {
 		inc.IncidentTimestamp = time.Now()
 	}
 
-	return r.db.QueryRow(
+	return r.db.QueryRowContext(
+		ctx,
 		query,
 		inc.PetID,
 		inc.IncidentTimestamp,
@@ -42,6 +48,10 @@ func (r *IncidentRepository) CreateIncident(inc *domain.TriggerIncident) error {
 }
 
 func (r *IncidentRepository) GetIncidentCount(petID string, days int) (int, error) {
+	return r.GetIncidentCountContext(context.Background(), petID, days)
+}
+
+func (r *IncidentRepository) GetIncidentCountContext(ctx context.Context, petID string, days int) (int, error) {
 	var query string
 	var count int
 	var err error
@@ -49,19 +59,23 @@ func (r *IncidentRepository) GetIncidentCount(petID string, days int) (int, erro
 	if days > 0 {
 		since := time.Now().AddDate(0, 0, -days)
 		query = `SELECT COUNT(*) FROM trigger_incidents WHERE pet_id = $1 AND incident_timestamp >= $2`
-		err = r.db.QueryRow(query, petID, since).Scan(&count)
+		err = r.db.QueryRowContext(ctx, query, petID, since).Scan(&count)
 	} else {
 		query = `SELECT COUNT(*) FROM trigger_incidents WHERE pet_id = $1`
-		err = r.db.QueryRow(query, petID).Scan(&count)
+		err = r.db.QueryRowContext(ctx, query, petID).Scan(&count)
 	}
 
 	return count, err
 }
 
 func (r *IncidentRepository) GetTopTriggers(petID string) ([]domain.TriggerFrequencyItem, int, error) {
+	return r.GetTopTriggersContext(context.Background(), petID)
+}
+
+func (r *IncidentRepository) GetTopTriggersContext(ctx context.Context, petID string) ([]domain.TriggerFrequencyItem, int, error) {
 	totalQuery := `SELECT COUNT(*) FROM trigger_incidents WHERE pet_id = $1`
 	var total int
-	if err := r.db.QueryRow(totalQuery, petID).Scan(&total); err != nil {
+	if err := r.db.QueryRowContext(ctx, totalQuery, petID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -80,7 +94,7 @@ func (r *IncidentRepository) GetTopTriggers(petID string) ([]domain.TriggerFrequ
 		LIMIT 10
 	`
 
-	rows, err := r.db.Query(query, petID)
+	rows, err := r.db.QueryContext(ctx, query, petID)
 	if err != nil {
 		return nil, 0, err
 	}

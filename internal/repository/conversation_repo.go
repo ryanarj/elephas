@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,6 +18,10 @@ func NewConversationRepository(db *sql.DB) *ConversationRepository {
 }
 
 func (r *ConversationRepository) CreateConversation(c *domain.Conversation) error {
+	return r.CreateConversationContext(context.Background(), c)
+}
+
+func (r *ConversationRepository) CreateConversationContext(ctx context.Context, c *domain.Conversation) error {
 	query := `
 		INSERT INTO conversations (conversation_id, user_id, pet_id, title, summary, status, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
@@ -25,7 +30,8 @@ func (r *ConversationRepository) CreateConversation(c *domain.Conversation) erro
 	if c.Status == "" {
 		c.Status = domain.ConversationStatusActive
 	}
-	return r.db.QueryRow(
+	return r.db.QueryRowContext(
+		ctx,
 		query,
 		c.ConversationID,
 		c.UserID,
@@ -37,6 +43,10 @@ func (r *ConversationRepository) CreateConversation(c *domain.Conversation) erro
 }
 
 func (r *ConversationRepository) GetConversationsByUser(userID string, petID string, limit int) ([]domain.Conversation, error) {
+	return r.GetConversationsByUserContext(context.Background(), userID, petID, limit)
+}
+
+func (r *ConversationRepository) GetConversationsByUserContext(ctx context.Context, userID string, petID string, limit int) ([]domain.Conversation, error) {
 	var query string
 	var rows *sql.Rows
 	var err error
@@ -49,7 +59,7 @@ func (r *ConversationRepository) GetConversationsByUser(userID string, petID str
 			ORDER BY updated_at DESC
 			LIMIT $3
 		`
-		rows, err = r.db.Query(query, userID, petID, limit)
+		rows, err = r.db.QueryContext(ctx, query, userID, petID, limit)
 	} else {
 		query = `
 			SELECT conversation_id, user_id, pet_id, title, summary, status, created_at, updated_at
@@ -58,7 +68,7 @@ func (r *ConversationRepository) GetConversationsByUser(userID string, petID str
 			ORDER BY updated_at DESC
 			LIMIT $2
 		`
-		rows, err = r.db.Query(query, userID, limit)
+		rows, err = r.db.QueryContext(ctx, query, userID, limit)
 	}
 
 	if err != nil {
@@ -88,13 +98,17 @@ func (r *ConversationRepository) GetConversationsByUser(userID string, petID str
 }
 
 func (r *ConversationRepository) GetConversationByID(conversationID string) (*domain.Conversation, error) {
+	return r.GetConversationByIDContext(context.Background(), conversationID)
+}
+
+func (r *ConversationRepository) GetConversationByIDContext(ctx context.Context, conversationID string) (*domain.Conversation, error) {
 	query := `
 		SELECT conversation_id, user_id, pet_id, title, summary, status, created_at, updated_at
 		FROM conversations
 		WHERE conversation_id = $1
 	`
 	var c domain.Conversation
-	err := r.db.QueryRow(query, conversationID).Scan(
+	err := r.db.QueryRowContext(ctx, query, conversationID).Scan(
 		&c.ConversationID,
 		&c.UserID,
 		&c.PetID,
@@ -114,13 +128,21 @@ func (r *ConversationRepository) GetConversationByID(conversationID string) (*do
 }
 
 func (r *ConversationRepository) DeleteConversation(conversationID string) error {
+	return r.DeleteConversationContext(context.Background(), conversationID)
+}
+
+func (r *ConversationRepository) DeleteConversationContext(ctx context.Context, conversationID string) error {
 	query := `UPDATE conversations SET status = 'DELETED', updated_at = NOW() WHERE conversation_id = $1`
-	_, err := r.db.Exec(query, conversationID)
+	_, err := r.db.ExecContext(ctx, query, conversationID)
 	return err
 }
 
 func (r *ConversationRepository) InsertMessageTx(msg *domain.Message) error {
-	tx, err := r.db.Begin()
+	return r.InsertMessageTxContext(context.Background(), msg)
+}
+
+func (r *ConversationRepository) InsertMessageTxContext(ctx context.Context, msg *domain.Message) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -132,7 +154,7 @@ func (r *ConversationRepository) InsertMessageTx(msg *domain.Message) error {
 		WHERE conversation_id = $1
 	`
 	var seq int
-	if err := tx.QueryRow(seqQuery, msg.ConversationID).Scan(&seq); err != nil {
+	if err := tx.QueryRowContext(ctx, seqQuery, msg.ConversationID).Scan(&seq); err != nil {
 		return err
 	}
 	msg.SequenceNumber = seq
@@ -144,7 +166,8 @@ func (r *ConversationRepository) InsertMessageTx(msg *domain.Message) error {
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
 		RETURNING created_at
 	`
-	if err := tx.QueryRow(
+	if err := tx.QueryRowContext(
+		ctx,
 		insertQuery,
 		msg.MessageID,
 		msg.ConversationID,
@@ -159,7 +182,7 @@ func (r *ConversationRepository) InsertMessageTx(msg *domain.Message) error {
 	}
 
 	updateConvQuery := `UPDATE conversations SET updated_at = NOW() WHERE conversation_id = $1`
-	if _, err := tx.Exec(updateConvQuery, msg.ConversationID); err != nil {
+	if _, err := tx.ExecContext(ctx, updateConvQuery, msg.ConversationID); err != nil {
 		return err
 	}
 
@@ -167,6 +190,10 @@ func (r *ConversationRepository) InsertMessageTx(msg *domain.Message) error {
 }
 
 func (r *ConversationRepository) GetMessagesByConversation(conversationID string, limit int, beforeID string) ([]domain.Message, error) {
+	return r.GetMessagesByConversationContext(context.Background(), conversationID, limit, beforeID)
+}
+
+func (r *ConversationRepository) GetMessagesByConversationContext(ctx context.Context, conversationID string, limit int, beforeID string) ([]domain.Message, error) {
 	var query string
 	var rows *sql.Rows
 	var err error
@@ -179,7 +206,7 @@ func (r *ConversationRepository) GetMessagesByConversation(conversationID string
 			ORDER BY sequence_number DESC
 			LIMIT $3
 		`
-		rows, err = r.db.Query(query, conversationID, beforeID, limit)
+		rows, err = r.db.QueryContext(ctx, query, conversationID, beforeID, limit)
 	} else {
 		query = `
 			SELECT message_id, conversation_id, user_id, pet_id, role, content, token_count, sequence_number, created_at
@@ -188,7 +215,7 @@ func (r *ConversationRepository) GetMessagesByConversation(conversationID string
 			ORDER BY sequence_number DESC
 			LIMIT $2
 		`
-		rows, err = r.db.Query(query, conversationID, limit)
+		rows, err = r.db.QueryContext(ctx, query, conversationID, limit)
 	}
 
 	if err != nil {

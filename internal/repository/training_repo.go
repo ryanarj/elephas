@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -16,6 +17,10 @@ func NewTrainingRepository(db *sql.DB) *TrainingRepository {
 }
 
 func (r *TrainingRepository) CreateTrainingSession(ts *domain.TrainingSession) error {
+	return r.CreateTrainingSessionContext(context.Background(), ts)
+}
+
+func (r *TrainingRepository) CreateTrainingSessionContext(ctx context.Context, ts *domain.TrainingSession) error {
 	query := `
 		INSERT INTO training_sessions (
 			pet_id, session_timestamp, tool_type, title, target_duration_seconds, actual_duration_seconds,
@@ -29,7 +34,8 @@ func (r *TrainingRepository) CreateTrainingSession(ts *domain.TrainingSession) e
 		ts.SessionTimestamp = time.Now()
 	}
 
-	return r.db.QueryRow(
+	return r.db.QueryRowContext(
+		ctx,
 		query,
 		ts.PetID,
 		ts.SessionTimestamp,
@@ -49,6 +55,10 @@ func (r *TrainingRepository) CreateTrainingSession(ts *domain.TrainingSession) e
 }
 
 func (r *TrainingRepository) GetSessionsByPetID(petID string) ([]domain.TrainingSession, error) {
+	return r.GetSessionsByPetIDContext(context.Background(), petID)
+}
+
+func (r *TrainingRepository) GetSessionsByPetIDContext(ctx context.Context, petID string) ([]domain.TrainingSession, error) {
 	query := `
 		SELECT id, pet_id, session_timestamp, tool_type, title, target_duration_seconds, actual_duration_seconds,
 		       outcome_rating, sound_trigger_name, starting_volume, ending_volume, click_count, treats_count, raw_tags, notes, created_at
@@ -57,7 +67,7 @@ func (r *TrainingRepository) GetSessionsByPetID(petID string) ([]domain.Training
 		ORDER BY session_timestamp DESC
 	`
 
-	rows, err := r.db.Query(query, petID)
+	rows, err := r.db.QueryContext(ctx, query, petID)
 	if err != nil {
 		return nil, err
 	}

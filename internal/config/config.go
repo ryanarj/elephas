@@ -88,14 +88,14 @@ func LoadConfig() *Config {
 		}
 	}
 
-	dbMaxOpenConns := 25
+	dbMaxOpenConns := 10
 	if oStr := os.Getenv("DB_MAX_OPEN_CONNS"); oStr != "" {
 		if val, err := strconv.Atoi(oStr); err == nil && val > 0 {
 			dbMaxOpenConns = val
 		}
 	}
 
-	dbMaxIdleConns := 10
+	dbMaxIdleConns := 5
 	if iStr := os.Getenv("DB_MAX_IDLE_CONNS"); iStr != "" {
 		if val, err := strconv.Atoi(iStr); err == nil && val > 0 {
 			dbMaxIdleConns = val

@@ -31,7 +31,7 @@ func (h *IncidentHandler) PostIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.incidentRepo.CreateIncident(&inc); err != nil {
+	if err := h.incidentRepo.CreateIncidentContext(r.Context(), &inc); err != nil {
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, err.Error(), err)
 		return
 	}

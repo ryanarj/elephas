@@ -88,10 +88,12 @@ func main() {
 	})
 
 	srv := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      handlerStack,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 60 * time.Second, // Long timeout for SSE stream
+		Addr:              ":" + cfg.Port,
+		Handler:           handlerStack,
+		ReadTimeout:       15 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	// Server startup in background goroutine

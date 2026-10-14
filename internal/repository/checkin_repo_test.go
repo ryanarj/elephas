@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"context"
+	"errors"
 	"regexp"
 	"testing"
 	"time"
@@ -180,6 +182,46 @@ func TestGetCheckInDatesDescending(t *testing.T) {
 	}
 	if dates[0] != "2026-09-27" || dates[1] != "2026-09-26" {
 		t.Errorf("Unexpected dates: %v", dates)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("Unmet sqlmock expectations: %v", err)
+	}
+}
+
+func TestCheckInRepository_ContextCancellation(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewCheckInRepository(db)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Canceled immediately
+
+	ci := &domain.DailyCheckIn{
+		PetID:       "pet-123",
+		CheckInDate: "2026-09-28",
+		FASScore:    3,
+	}
+
+	// Because context is already canceled, QueryRowContext fails with context.Canceled without DB execution
+	err = repo.UpsertCheckInContext(ctx, ci)
+	if err == nil {
+		t.Fatalf("Expected error on canceled context, got nil")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Expected context.Canceled error, got: %v", err)
+	}
+
+	_, err = repo.GetCheckInsByPetIDContext(ctx, "pet-123", 7)
+	if err == nil {
+		t.Fatalf("Expected error on canceled context, got nil")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Expected context.Canceled error, got: %v", err)
 	}
 
 	if err := mock.ExpectationsWereMet(); err != nil {
