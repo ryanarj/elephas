@@ -12,6 +12,7 @@ import (
 	"elephas/internal/auth"
 	"elephas/internal/config"
 	"elephas/internal/database"
+	"elephas/internal/llm"
 	"elephas/internal/logger"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
@@ -64,6 +65,81 @@ func main() {
 		}
 	}
 
+	// Initialize LLM Inference Gateway with tiering & failover circuit breaker
+	var llmClient llm.Client
+	switch cfg.LLMProvider {
+	case "openai":
+		l.Info("Initializing OpenAI LLM Client", "fast_model", cfg.OpenAIFastModel, "clinical_model", cfg.OpenAIClinModel)
+		llmClient = llm.NewOpenAIClient(llm.OpenAIConfig{
+			BaseURL:       cfg.OpenAIBaseURL,
+			APIKey:        cfg.OpenAIAPIKey,
+			FastModel:     cfg.OpenAIFastModel,
+			ClinicalModel: cfg.OpenAIClinModel,
+		})
+	case "gemini":
+		l.Info("Initializing Gemini LLM Client", "fast_model", cfg.GeminiFastModel, "clinical_model", cfg.GeminiClinModel)
+		geminiBaseURL := cfg.GeminiBaseURL
+		if geminiBaseURL == "" {
+			geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+		}
+		llmClient = llm.NewOpenAIClient(llm.OpenAIConfig{
+			BaseURL:       geminiBaseURL,
+			APIKey:        cfg.GeminiAPIKey,
+			FastModel:     cfg.GeminiFastModel,
+			ClinicalModel: cfg.GeminiClinModel,
+		})
+	case "mock":
+		l.Info("Initializing Mock LLM Client (offline mode)")
+		llmClient = llm.NewMockClient()
+	default:
+		// "auto" mode: multi-provider circuit breaker if both keys configured, or pick available
+		if cfg.OpenAIAPIKey != "" && cfg.GeminiAPIKey != "" {
+			l.Info("Initializing Multi-Provider LLM Gateway with Gemini fallback circuit breaker")
+			primary := llm.NewOpenAIClient(llm.OpenAIConfig{
+				BaseURL:       cfg.OpenAIBaseURL,
+				APIKey:        cfg.OpenAIAPIKey,
+				FastModel:     cfg.OpenAIFastModel,
+				ClinicalModel: cfg.OpenAIClinModel,
+			})
+			geminiBase := cfg.GeminiBaseURL
+			if geminiBase == "" {
+				geminiBase = "https://generativelanguage.googleapis.com/v1beta/openai"
+			}
+			fallback := llm.NewOpenAIClient(llm.OpenAIConfig{
+				BaseURL:       geminiBase,
+				APIKey:        cfg.GeminiAPIKey,
+				FastModel:     cfg.GeminiFastModel,
+				ClinicalModel: cfg.GeminiClinModel,
+			})
+			llmClient = llm.NewFallbackClient(primary, fallback, func(err error) {
+				l.Warn("Primary LLM provider failed; circuit breaker engaged fallback to Gemini", "error", err)
+			})
+		} else if cfg.OpenAIAPIKey != "" {
+			l.Info("Initializing OpenAI LLM Client", "fast_model", cfg.OpenAIFastModel)
+			llmClient = llm.NewOpenAIClient(llm.OpenAIConfig{
+				BaseURL:       cfg.OpenAIBaseURL,
+				APIKey:        cfg.OpenAIAPIKey,
+				FastModel:     cfg.OpenAIFastModel,
+				ClinicalModel: cfg.OpenAIClinModel,
+			})
+		} else if cfg.GeminiAPIKey != "" {
+			l.Info("Initializing Gemini LLM Client", "fast_model", cfg.GeminiFastModel)
+			geminiBase := cfg.GeminiBaseURL
+			if geminiBase == "" {
+				geminiBase = "https://generativelanguage.googleapis.com/v1beta/openai"
+			}
+			llmClient = llm.NewOpenAIClient(llm.OpenAIConfig{
+				BaseURL:       geminiBase,
+				APIKey:        cfg.GeminiAPIKey,
+				FastModel:     cfg.GeminiFastModel,
+				ClinicalModel: cfg.GeminiClinModel,
+			})
+		} else {
+			l.Info("No external LLM API key provided; defaulting to Mock LLM Client")
+			llmClient = llm.NewMockClient()
+		}
+	}
+
 	rateLimiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitCapacity)
 	userRepo := repository.NewUserRepository(db)
 	identCache := auth.NewIdentityCache(15 * time.Minute)
@@ -80,6 +156,7 @@ func main() {
 		TokenVerifier:     verifier,
 		IdentityCache:     identCache,
 		RateLimiter:       rateLimiter,
+		LLMClient:         llmClient,
 		AuthDevMode:       cfg.AuthDevMode,
 		AuthWebhookSecret: cfg.AuthWebhookSecret,
 		MetricsUser:       cfg.MetricsUser,

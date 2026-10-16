@@ -24,6 +24,15 @@ type Config struct {
 	RateLimitCapacity int
 	DBMaxOpenConns    int
 	DBMaxIdleConns    int
+	LLMProvider       string // "mock", "openai", "gemini", or "auto"
+	OpenAIAPIKey      string
+	OpenAIBaseURL     string
+	OpenAIFastModel   string
+	OpenAIClinModel   string
+	GeminiAPIKey      string
+	GeminiBaseURL     string
+	GeminiFastModel   string
+	GeminiClinModel   string
 }
 
 func LoadConfig() *Config {
@@ -102,6 +111,32 @@ func LoadConfig() *Config {
 		}
 	}
 
+	llmProvider := os.Getenv("LLM_PROVIDER")
+	if llmProvider == "" {
+		llmProvider = "auto"
+	}
+	openAIKey := os.Getenv("OPENAI_API_KEY")
+	openAIBaseURL := os.Getenv("OPENAI_BASE_URL")
+	openAIFastModel := os.Getenv("OPENAI_FAST_MODEL")
+	if openAIFastModel == "" {
+		openAIFastModel = "gpt-4o-mini"
+	}
+	openAIClinModel := os.Getenv("OPENAI_CLINICAL_MODEL")
+	if openAIClinModel == "" {
+		openAIClinModel = "gpt-4o"
+	}
+
+	geminiKey := os.Getenv("GEMINI_API_KEY")
+	geminiBaseURL := os.Getenv("GEMINI_BASE_URL")
+	geminiFastModel := os.Getenv("GEMINI_FAST_MODEL")
+	if geminiFastModel == "" {
+		geminiFastModel = "gemini-1.5-flash"
+	}
+	geminiClinModel := os.Getenv("GEMINI_CLINICAL_MODEL")
+	if geminiClinModel == "" {
+		geminiClinModel = "gemini-1.5-pro"
+	}
+
 	return &Config{
 		Port:              port,
 		DatabaseURL:       dbURL,
@@ -121,5 +156,14 @@ func LoadConfig() *Config {
 		RateLimitCapacity: rateLimitCapacity,
 		DBMaxOpenConns:    dbMaxOpenConns,
 		DBMaxIdleConns:    dbMaxIdleConns,
+		LLMProvider:       llmProvider,
+		OpenAIAPIKey:      openAIKey,
+		OpenAIBaseURL:     openAIBaseURL,
+		OpenAIFastModel:   openAIFastModel,
+		OpenAIClinModel:   openAIClinModel,
+		GeminiAPIKey:      geminiKey,
+		GeminiBaseURL:     geminiBaseURL,
+		GeminiFastModel:   geminiFastModel,
+		GeminiClinModel:   geminiClinModel,
 	}
 }

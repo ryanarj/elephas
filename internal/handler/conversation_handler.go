@@ -1,13 +1,16 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
 	"elephas/internal/domain"
+	"elephas/internal/llm"
 	"elephas/internal/logger"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
@@ -20,6 +23,7 @@ type ConversationHandler struct {
 	petRepo      *repository.PetRepository
 	lifetimeRepo *repository.LifetimeRepository
 	quotaSvc     *subscription.QuotaService
+	llmClient    llm.Client
 }
 
 func NewConversationHandler(convRepo *repository.ConversationRepository, memoryRepo *repository.MemoryRepository) *ConversationHandler {
@@ -37,6 +41,11 @@ func (h *ConversationHandler) WithQuotaService(quotaSvc *subscription.QuotaServi
 func (h *ConversationHandler) WithLifetime(petRepo *repository.PetRepository, lifetimeRepo *repository.LifetimeRepository) *ConversationHandler {
 	h.petRepo = petRepo
 	h.lifetimeRepo = lifetimeRepo
+	return h
+}
+
+func (h *ConversationHandler) WithLLM(llmClient llm.Client) *ConversationHandler {
+	h.llmClient = llmClient
 	return h
 }
 
@@ -319,38 +328,121 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 	fmt.Fprintf(w, "event: message_start\ndata: %s\n\n", startData)
 	flusher.Flush()
 
-	// Stream simulated response chunks
-	deltas := []string{
-		"We ",
-		"can work on desensitization ",
-		"and positive reinforcement to help address this behavior.",
+	// Resolve LLM Client (defaults to fast MockClient if not explicitly provided)
+	llmClient := h.llmClient
+	if llmClient == nil {
+		llmClient = llm.NewMockClient().WithChunkDelay(5 * time.Millisecond)
 	}
 
+	// Build Veterinary Signalment & Memory Context
+	signalment := h.BuildLifetimePromptContext(conv.PetID)
+
+	var dunbarLevel int
+	var baselineFAS int
+	if h.petRepo != nil {
+		if pet, err := h.petRepo.GetPetByID(conv.PetID); err == nil && pet != nil {
+			dunbarLevel = pet.DunbarBiteLevel
+			baselineFAS = pet.BaselineFAS
+		}
+	}
+
+	var memoryStrings []string
+	if h.memoryRepo != nil {
+		if memories, err := h.memoryRepo.GetMemoriesByPetContext(r.Context(), conv.PetID, "ACTIVE", ""); err == nil {
+			for _, m := range memories {
+				memoryStrings = append(memoryStrings, fmt.Sprintf("[%s] %s", m.Type, m.Value))
+				if len(memoryStrings) >= 5 {
+					break
+				}
+			}
+		}
+	}
+
+	// Safety triage & Tier selection
+	tier := llm.DetermineTier(dunbarLevel, baselineFAS, body.Content)
+	systemPrompt := llm.BuildSystemPrompt(signalment, memoryStrings)
+
+	isUrgentRisk, riskNotice := llm.CheckSafetyRisk(dunbarLevel, body.Content)
+	if isUrgentRisk {
+		systemPrompt += fmt.Sprintf("\n\n[CLINICAL SAFETY ALERT]: %s Ensure your response highlights this immediately.", riskNotice)
+	}
+
+	// Prepare LLM message history
+	llmMsgs := []llm.Message{
+		{Role: llm.RoleSystem, Content: systemPrompt},
+	}
+
+	// Fetch recent conversation turns if repo available
+	if pastMsgs, err := h.convRepo.GetMessagesByConversationContext(r.Context(), convID, 6, ""); err == nil && len(pastMsgs) > 0 {
+		// Reverse to chronological order (excluding the message we just inserted)
+		for i := len(pastMsgs) - 1; i >= 0; i-- {
+			pm := pastMsgs[i]
+			if pm.MessageID == userMsgID {
+				continue
+			}
+			llmRole := llm.RoleUser
+			if pm.Role == domain.RoleAssistant {
+				llmRole = llm.RoleAssistant
+			}
+			llmMsgs = append(llmMsgs, llm.Message{Role: llmRole, Content: pm.Content})
+		}
+	}
+	llmMsgs = append(llmMsgs, llm.Message{Role: llm.RoleUser, Content: body.Content})
+
+	// Stream via LLM Client
 	fullResponse := ""
-	for _, chunk := range deltas {
+	streamResp, streamErr := llmClient.StreamCompletion(r.Context(), llm.CompletionRequest{
+		Messages:    llmMsgs,
+		Tier:        tier,
+		Temperature: 0.7,
+		MaxTokens:   1024,
+	}, func(chunk string) error {
 		select {
 		case <-r.Context().Done():
-			l.Warn("SSE streaming aborted by client disconnect", "conversation_id", convID)
-			return
-		case <-time.After(100 * time.Millisecond):
+			return r.Context().Err()
+		default:
 		}
 
 		fullResponse += chunk
 		deltaData, _ := json.Marshal(map[string]string{"delta": chunk})
 		fmt.Fprintf(w, "event: content_block_delta\ndata: %s\n\n", deltaData)
 		flusher.Flush()
+		return nil
+	})
+
+	if streamErr != nil {
+		if errors.Is(streamErr, context.Canceled) || r.Context().Err() != nil {
+			l.Warn("SSE streaming aborted by client disconnect", "conversation_id", convID)
+			return
+		}
+		l.Error("LLM streaming failed", "conversation_id", convID, "error", streamErr)
+		errData, _ := json.Marshal(map[string]string{"error": "Failed to complete AI stream"})
+		fmt.Fprintf(w, "event: error\ndata: %s\n\n", errData)
+		flusher.Flush()
+		return
+	}
+
+	if streamResp != nil && streamResp.Content != "" {
+		fullResponse = streamResp.Content
 	}
 
 	// Stream message_stop
+	stopReason := "end_turn"
+	if streamResp != nil && streamResp.StopReason != "" {
+		stopReason = streamResp.StopReason
+	}
 	stopData, _ := json.Marshal(map[string]interface{}{
 		"message_id":   assistantMsgID,
 		"total_tokens": len(fullResponse) / 4,
-		"stop_reason":  "end_turn",
+		"stop_reason":  stopReason,
 	})
 	fmt.Fprintf(w, "event: message_stop\ndata: %s\n\n", stopData)
 	flusher.Flush()
 
-	// Save assistant response message in background
+	// Save assistant response message with detached context to survive client disconnect
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+
 	assistantMsg := domain.Message{
 		MessageID:      assistantMsgID,
 		ConversationID: convID,
@@ -360,12 +452,15 @@ func (h *ConversationHandler) PostMessageStream(w http.ResponseWriter, r *http.R
 		Content:        fullResponse,
 		TokenCount:     len(fullResponse) / 4,
 	}
-	_ = h.convRepo.InsertMessageTxContext(r.Context(), &assistantMsg)
+	if err := h.convRepo.InsertMessageTxContext(persistCtx, &assistantMsg); err != nil {
+		l.Error("Failed to persist assistant message", "conversation_id", convID, "error", err)
+	}
 
 	l.Info("Completed SSE message stream",
 		"conversation_id", convID,
 		"assistant_message_id", assistantMsgID,
 		"assistant_tokens", assistantMsg.TokenCount,
+		"tier", tier,
 	)
 }
 

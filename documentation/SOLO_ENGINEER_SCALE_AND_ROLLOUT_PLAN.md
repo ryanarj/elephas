@@ -44,8 +44,8 @@ flowchart TD
     subgraph BackendCore ["Elephas Go Backend (cmd/api/main.go)"]
         AuthMiddleware["Auth & JIT Cache\n(OIDC JWKS / Dev Token)"]
         RateLimit["Token-Bucket Rate Limiter"]
-        QuotaSvc["Subscription & Quota Engine\n(Free: 3 msgs/day, Calm: 25, Thrive: 100)"]
-        ConvHandler["Conversation & SSE Stream\n(/api/v1/pets/{id}/conversations)"]
+        QuotaSvc["Subscription & Quota Engine\n(Free: 3 msgs/day, Calm: 20, Thrive: 100)"]
+        ConvHandler["Conversation & SSE Stream\n(/v1/conversations/{id}/messages)"]
         LifetimeHandler["Lifetime Behavioral Engine\n(Life Stages, Human Age, 3-3-3)"]
         Metrics["Prometheus APM (/metrics)"]
     end
@@ -85,11 +85,11 @@ To plan capacity and budgets accurately, we establish the baseline activity prof
 ### 3.1 Typical Daily User Workload
 | Action | Frequency / User / Day | Data Payload | Compute / API Impact |
 | :--- | :--- | :--- | :--- |
-| **App Launch & Sync** | 2 sessions | GET `/v1/users/me/profile`, `/api/v1/pets` | 2 light relational queries (cached in Go memory) |
-| **Daily FAS Check-In** | 1 check-in | POST `/api/v1/pets/{id}/check-ins` | 1 DB insert, streak increment, quota tick |
-| **Incident / Trigger Log** | 0.2 incidents (avg) | POST `/api/v1/pets/{id}/incidents` | 1 DB insert, optional memory embedding |
+| **App Launch & Sync** | 2 sessions | GET `/v1/users/me/profile`, `/v1/pets` | 2 light relational queries (cached in Go memory) |
+| **Daily FAS Check-In** | 1 check-in | POST `/api/v1/check-ins` | 1 DB insert, streak increment, quota tick |
+| **Incident / Trigger Log** | 0.2 incidents (avg) | POST `/api/v1/incidents` | 1 DB insert, optional memory embedding |
 | **Lifetime Journey / Stats** | 1 view | GET `/api/v1/pets/{id}/lifetime/summary` | Mathematical calculation in Go (<1ms) |
-| **AI Behavioral Coach Chat**| 4 messages (average) | POST `/api/v1/conversations/{id}/messages` (SSE) | 4 LLM calls, 4 vector similarity searches, ~2,000 prompt tokens + ~600 output tokens |
+| **AI Behavioral Coach Chat**| 4 messages (average) | POST `/v1/conversations/{id}/messages` (SSE) | 4 LLM calls, 4 vector similarity searches, ~2,000 prompt tokens + ~600 output tokens |
 | **Total Daily API Requests**| **~10 – 15 requests/DAU** | ~50 KB bandwidth | Minimal CPU; bottleneck is LLM latency and DB connections |
 
 ### 3.2 Peak-to-Average Traffic Math
@@ -169,15 +169,15 @@ Docker Compose     Automated WAL-G    PgBouncer Pool     Self-Hosted SLM / Seman
   work_mem = 10MB
   ```
 - **Vector Search Optimization**:
-  - Create an IVFFlat or HNSW index on `pet_memories(embedding)`:
+  - Ensure an HNSW cosine index exists on `memories(embedding)` (already applied in migration `000009_add_scale_indexes_and_optimizations.up.sql`):
     ```sql
-    CREATE INDEX idx_pet_memories_hnsw ON pet_memories USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+    CREATE INDEX IF NOT EXISTS idx_memories_embedding_hnsw ON memories USING hnsw (embedding vector_cosine_ops);
     ```
 
 #### 3. LLM Guardrails & Quota Enforcement
 - Enforce `QuotaService` strictly:
   - **Essentials (Free)**: 3 coach messages / day.
-  - **Calm (Tier 1)**: 25 coach messages / day.
+  - **Calm (Tier 1)**: 20 coach messages / day.
   - **Thrive (Tier 2)**: 100 coach messages / day.
 - Route 95% of queries to **Tier 1 Fast Model** (`gemini-1.5-flash` or `gpt-4o-mini`). Only escalate to **Tier 2** (`gpt-4o`) if Dunbar Bite Level $\ge 3$ or explicit medical disclaimer generation is needed.
 
@@ -318,7 +318,7 @@ If the primary Hetzner host experiences hardware failure:
    ```bash
    # Pull latest WAL / snapshot from S3
    aws s3 cp s3://therapet-backups/latest-dump.sql.gz .
-   gunzip -c latest-dump.sql.gz | docker exec -i elephas-db psql -U elephas elephas_prod
+   gunzip -c latest-dump.sql.gz | docker exec -i elephas-postgres psql -U elephas elephas_db
    ```
 4. **DNS Flip**: Point Cloudflare DNS record `api.therapet.app` to the new server's IPv4 address. Caddy automatically provisions a new TLS certificate within 15 seconds.
 
@@ -348,8 +348,8 @@ If the primary Hetzner host experiences hardware failure:
 1. **Immediate Next Step**:
    - Deploy `elephas` to Hetzner using the Phase 1 Docker Compose topology outlined in `HETZNER_CLOUD_INTEGRATION_PLAN.md`.
 2. **Wire Mobile AI Coach to Elephas**:
-   - Update `theraPet`'s `CoachChatView` and `APIClient` to point chat traffic to Elephas `/api/v1/conversations/{id}/messages` instead of direct client-side OpenAI keys.
+   - Update `theraPet`'s `CoachChatView` and `APIClient` to point chat traffic to Elephas `/v1/conversations/{id}/messages` instead of direct client-side OpenAI keys.
 3. **Enable Quota & StoreKit Sync**:
-   - Set up the App Store Server Notification webhook endpoint in Elephas (`POST /v1/webhooks/app-store`) to synchronize entitlements automatically.
+   - Set up the App Store Server Notification webhook endpoint in Elephas (`POST /v1/webhooks/appstore`) to synchronize entitlements automatically.
 4. **Set Up Automated Nightly Backups**:
    - Create the S3/Hetzner Storage Box backup cron job for PostgreSQL + pgvector before opening TestFlight to public users.
