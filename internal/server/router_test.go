@@ -156,3 +156,32 @@ func TestRouter_OwnerRoutesMounted(t *testing.T) {
 		t.Fatalf("Expected status 200 for /v1/users/me/household, got %d", rec.Code)
 	}
 }
+
+func TestRouter_FeatureFlagsEndpoint(t *testing.T) {
+	db, _, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("Failed to open mock sql: %v", err)
+	}
+	defer db.Close()
+
+	router := NewRouter(db)
+	req := httptest.NewRequest("GET", "/v1/config/features", nil)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Expected status 200 for /v1/config/features, got %d", rec.Code)
+	}
+
+	var features map[string]interface{}
+	if err := json.NewDecoder(rec.Body).Decode(&features); err != nil {
+		t.Fatalf("Failed to decode json: %v", err)
+	}
+	if features["enableBreedScanner"] != true {
+		t.Errorf("Expected enableBreedScanner true, got %v", features["enableBreedScanner"])
+	}
+	if features["enableHouseholdTeam"] != true {
+		t.Errorf("Expected enableHouseholdTeam true, got %v", features["enableHouseholdTeam"])
+	}
+}

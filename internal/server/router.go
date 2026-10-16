@@ -6,6 +6,7 @@ import (
 
 	"elephas/internal/auth"
 	"elephas/internal/handler"
+	"elephas/internal/llm"
 	"elephas/internal/metrics"
 	"elephas/internal/middleware"
 	"elephas/internal/repository"
@@ -31,6 +32,7 @@ type RouterOptions struct {
 	TokenVerifier     auth.TokenVerifier
 	IdentityCache     *auth.IdentityCache
 	RateLimiter       *middleware.RateLimiter
+	LLMClient         llm.Client
 	AuthDevMode       bool
 	AuthWebhookSecret string
 	Metrics           *metrics.Metrics
@@ -122,7 +124,8 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 
 	convHandler := handler.NewConversationHandler(opts.ConvRepo, opts.MemoryRepo).
 		WithLifetime(opts.PetRepo, lifetimeRepo).
-		WithQuotaService(quotaSvc)
+		WithQuotaService(quotaSvc).
+		WithLLM(opts.LLMClient)
 	memoryHandler := handler.NewMemoryHandler(opts.MemoryRepo)
 
 	householdRepo := opts.HouseholdRepo
@@ -152,6 +155,14 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 
 	// Health check
 	mux.HandleFunc("GET /health", handler.HealthCheckHandler(db))
+
+	// Feature flags remote configuration endpoint
+	mux.HandleFunc("GET /v1/config/features", func(w http.ResponseWriter, r *http.Request) {
+		handler.RespondJSON(w, http.StatusOK, map[string]interface{}{
+			"enableBreedScanner":  true,
+			"enableHouseholdTeam": true,
+		})
+	})
 
 	// Auth Webhook (for external IdPs)
 	mux.HandleFunc("POST /v1/webhooks/auth", webhookHandler.HandleWebhook)
@@ -222,7 +233,7 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 		UserRepo:    userRepo,
 		Cache:       identCache,
 		DevMode:     opts.AuthDevMode,
-		PublicPaths: []string{"/health", metricsPath, "/v1/webhooks"},
+		PublicPaths: []string{"/health", metricsPath, "/v1/webhooks", "/v1/config"},
 	}
 	h = middleware.NewAuthMiddleware(authCfg)(h)
 	h = middleware.RecoveryMiddlewareWithMetrics(m)(h)
