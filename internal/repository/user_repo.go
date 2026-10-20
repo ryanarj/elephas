@@ -158,6 +158,15 @@ func (r *UserRepository) GetUserTimezone(ctx context.Context, userID string) (st
 	return "UTC", nil
 }
 
+// UpdateUserTimezone updates the IANA timezone for a user.
+func (r *UserRepository) UpdateUserTimezone(ctx context.Context, userID, timezone string) error {
+	if r.db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	_, err := r.db.ExecContext(ctx, "UPDATE users SET timezone = $1, updated_at = NOW() WHERE user_id = $2", timezone, userID)
+	return err
+}
+
 // GetUserByAppAccountToken retrieves a user by their App Store app_account_token UUID.
 func (r *UserRepository) GetUserByAppAccountToken(ctx context.Context, token string) (*domain.User, error) {
 	if r.db == nil {

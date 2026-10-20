@@ -29,6 +29,7 @@ type RouterOptions struct {
 	NotificationRepo  *repository.NotificationRepository
 	StoreKitVerifier  subscription.StoreKitVerifier
 	AppEnv            string
+	AppleBundleID     string
 	TokenVerifier     auth.TokenVerifier
 	IdentityCache     *auth.IdentityCache
 	RateLimiter       *middleware.RateLimiter
@@ -103,7 +104,7 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 		if opts.AppEnv != "production" {
 			verifier, _ = subscription.NewDevMockStoreKitVerifier(opts.AppEnv)
 		} else {
-			verifier = subscription.NewAppleStoreKitVerifier(opts.AppEnv)
+			verifier = subscription.NewAppleStoreKitVerifier(opts.AppEnv).WithBundleID(opts.AppleBundleID)
 		}
 	}
 
@@ -134,7 +135,8 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	}
 	ownerHandler := handler.NewOwnerHandler(userRepo, householdRepo)
 
-	subHandler := handler.NewSubscriptionHandler(resolver, subRepo, verifier, userRepo)
+	subHandler := handler.NewSubscriptionHandler(resolver, subRepo, verifier, userRepo).
+		WithNotificationProcessor(processor, opts.AppEnv)
 	asnHandler := handler.NewAppStoreWebhookHandler(processor)
 
 	identCache := opts.IdentityCache
@@ -204,6 +206,9 @@ func NewRouterWithOptions(db *sql.DB, opts RouterOptions) http.Handler {
 	mux.HandleFunc("GET /v1/subscriptions/history", subHandler.GetHistory)
 	mux.HandleFunc("POST /admin/users/{user_id}/comp", subHandler.AdminCompGrant)
 	mux.HandleFunc("POST /v1/webhooks/appstore", asnHandler.HandleWebhook)
+	if opts.AppEnv != "production" {
+		mux.HandleFunc("POST /v1/dev/apple-simulator/event", subHandler.SimulateAppleEvent)
+	}
 
 	// Lifetime Experience Endpoints
 	mux.HandleFunc("GET /api/v1/pets/{pet_id}/lifetime/summary", lifetimeHandler.GetLifetimeSummary)

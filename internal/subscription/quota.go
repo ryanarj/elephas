@@ -27,6 +27,18 @@ func NewQuotaService(
 	}
 }
 
+// ResolveTier returns the user's current effective tier, defaulting to TierFree.
+func (s *QuotaService) ResolveTier(ctx context.Context, userID string) string {
+	if s.resolver == nil {
+		return domain.TierFree
+	}
+	snap, err := s.resolver.ResolveEntitlements(ctx, userID)
+	if err != nil || snap == nil || snap.Tier == "" {
+		return domain.TierFree
+	}
+	return snap.Tier
+}
+
 // GetWindow calculates local day start and next day reset boundary in UTC based on user timezone.
 func (s *QuotaService) GetWindow(ctx context.Context, userID string, now time.Time) (windowStart, windowEnd time.Time, resetsAt time.Time, err error) {
 	tzName := "UTC"

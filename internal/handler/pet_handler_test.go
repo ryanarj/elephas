@@ -2,9 +2,11 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -14,7 +16,9 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 
 	"elephas/internal/domain"
+	"elephas/internal/middleware"
 	"elephas/internal/repository"
+	"elephas/internal/subscription"
 )
 
 func TestPetProfileDecoding(t *testing.T) {
@@ -482,4 +486,186 @@ func TestUpdatePetHandler(t *testing.T) {
 			t.Fatalf("Expected status 404, got %d", rec.Code)
 		}
 	})
+}
+
+func TestCreatePet_MaxPetsCapacityByTier(t *testing.T) {
+	petCols := []string{
+		"id", "user_id", "name", "species", "breed", "birth_date", "adoption_date", "age",
+		"weight_lbs", "is_rescue", "baseline_fas", "dunbar_bite_level",
+		"known_behaviors", "notes", "created_at", "updated_at",
+	}
+
+	cases := []struct {
+		name         string
+		tier         string
+		maxPets      int
+		existingPets int
+		incomingID   string
+		wantStatus   int
+	}{
+		{
+			name:         "Essentials (free) 1st pet allowed (0/1)",
+			tier:         domain.TierFree,
+			maxPets:      1,
+			existingPets: 0,
+			wantStatus:   http.StatusCreated,
+		},
+		{
+			name:         "Essentials (free) 2nd pet blocked with 402 capacity_exceeded (1/1)",
+			tier:         domain.TierFree,
+			maxPets:      1,
+			existingPets: 1,
+			wantStatus:   http.StatusPaymentRequired,
+		},
+		{
+			name:         "Calm (tier1) 1st pet allowed (0/1)",
+			tier:         domain.TierCalm,
+			maxPets:      1,
+			existingPets: 0,
+			wantStatus:   http.StatusCreated,
+		},
+		{
+			name:         "Calm (tier1) 2nd pet blocked with 402 capacity_exceeded (1/1, requires Thrive)",
+			tier:         domain.TierCalm,
+			maxPets:      1,
+			existingPets: 1,
+			wantStatus:   http.StatusPaymentRequired,
+		},
+		{
+			name:         "Thrive (tier2) 10th pet allowed (9/10)",
+			tier:         domain.TierThrive,
+			maxPets:      10,
+			existingPets: 9,
+			wantStatus:   http.StatusCreated,
+		},
+		{
+			name:         "Thrive (tier2) 11th pet blocked with 402 capacity_exceeded (10/10)",
+			tier:         domain.TierThrive,
+			maxPets:      10,
+			existingPets: 10,
+			wantStatus:   http.StatusPaymentRequired,
+		},
+		{
+			name:         "Calm (tier1) re-syncing existing pet_id at capacity is allowed (1/1)",
+			tier:         domain.TierCalm,
+			maxPets:      1,
+			existingPets: 1,
+			incomingID:   "existing-pet-0",
+			wantStatus:   http.StatusCreated,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatalf("failed to open sqlmock: %v", err)
+			}
+			defer db.Close()
+
+			now := time.Now()
+			future := now.Add(30 * 24 * time.Hour)
+			userID := "usr_pet_" + tc.tier
+
+			petRepo := repository.NewPetRepository(db)
+			subRepo := repository.NewSubscriptionRepository(db)
+			catalogRepo := repository.NewTierCatalogRepository(db)
+			usageRepo := repository.NewUsageCounterRepository(db)
+			userRepo := repository.NewUserRepository(db)
+			resolver := subscription.NewEntitlementResolver(subRepo, catalogRepo, usageRepo, userRepo)
+
+			h := NewPetHandler(petRepo).WithEntitlementResolver(resolver)
+
+			// 1. CreateUser
+			mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO users`)).
+				WillReturnResult(sqlmock.NewResult(1, 1))
+
+			// 2. ResolveEntitlements
+			subRows := sqlmock.NewRows([]string{
+				"id", "user_id", "source", "tier", "product_id", "original_transaction_id",
+				"status", "starts_at", "expires_at", "grace_period_expires_at", "cancelled_at",
+				"comp_reason", "campaign_id", "environment", "created_at", "updated_at",
+			})
+			if tc.tier != domain.TierFree {
+				subRows.AddRow("sub_1", userID, "appstore", tc.tier, domain.ProductTier1Monthly, "orig_1", "active", now, future, nil, nil, nil, nil, "Production", now, now)
+			}
+			mock.ExpectQuery("SELECT id::text, user_id, source, tier").
+				WithArgs(userID).
+				WillReturnRows(subRows)
+
+			mock.ExpectQuery("SELECT tier_id, feature_key").
+				WithArgs(tc.tier).
+				WillReturnRows(sqlmock.NewRows([]string{
+					"tier_id", "feature_key", "limit_kind", "limit_value", "window_type", "description", "created_at", "updated_at",
+				}).AddRow(tc.tier, "max_pets", domain.LimitKindCapacity, tc.maxPets, "none", "", now, now))
+
+			mock.ExpectQuery("SELECT timezone FROM users").
+				WithArgs(userID).
+				WillReturnRows(sqlmock.NewRows([]string{"timezone"}).AddRow("UTC"))
+
+			mock.ExpectQuery("SELECT feature_key, SUM").
+				WillReturnRows(sqlmock.NewRows([]string{"feature_key", "total"}))
+
+			// 3. ListPetsByUser
+			existingRows := sqlmock.NewRows(petCols)
+			for i := 0; i < tc.existingPets; i++ {
+				existingRows.AddRow(fmt.Sprintf("existing-pet-%d", i), userID, "Buddy", "Dog", "Mix", nil, nil, nil, 30.0, true, 2, 0, []byte("[]"), "", now, now)
+			}
+			mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, user_id, name, species, breed`)).
+				WithArgs(userID).
+				WillReturnRows(existingRows)
+
+			if tc.wantStatus == http.StatusCreated {
+				mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO pet_profiles`)).
+					WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
+						AddRow("new-pet-uuid", now, now))
+			}
+
+			payload := map[string]any{
+				"name":       "Biscuit",
+				"breed":      "Beagle",
+				"weight_lbs": 25.0,
+			}
+			if tc.incomingID != "" {
+				payload["pet_id"] = tc.incomingID
+			}
+			bodyBytes, _ := json.Marshal(payload)
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/pets", bytes.NewReader(bodyBytes))
+			req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, userID))
+			rec := httptest.NewRecorder()
+
+			h.CreatePet(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+
+			if tc.wantStatus == http.StatusPaymentRequired {
+				var errResp domain.PaymentRequiredError
+				if err := json.NewDecoder(rec.Body).Decode(&errResp); err != nil {
+					t.Fatalf("failed to decode 402 body: %v", err)
+				}
+				if errResp.Error.Code != domain.ErrCodeCapacityExceeded {
+					t.Errorf("code = %q, want %q", errResp.Error.Code, domain.ErrCodeCapacityExceeded)
+				}
+				if errResp.Error.Feature != "max_pets" {
+					t.Errorf("feature = %q, want max_pets", errResp.Error.Feature)
+				}
+				if errResp.Error.RequiredTier != domain.TierThrive {
+					t.Errorf("required_tier = %q, want %q", errResp.Error.RequiredTier, domain.TierThrive)
+				}
+				if errResp.Error.CurrentTier != tc.tier {
+					t.Errorf("current_tier = %q, want %q", errResp.Error.CurrentTier, tc.tier)
+				}
+				if errResp.Error.Capacity == nil || errResp.Error.Capacity.Max != tc.maxPets || errResp.Error.Capacity.Current != tc.existingPets {
+					t.Errorf("capacity = %+v, want Max=%d Current=%d", errResp.Error.Capacity, tc.maxPets, tc.existingPets)
+				}
+			}
+
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Errorf("unfulfilled expectations: %v", err)
+			}
+		})
+	}
 }

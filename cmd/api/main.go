@@ -159,6 +159,8 @@ func main() {
 		LLMClient:         llmClient,
 		AuthDevMode:       cfg.AuthDevMode,
 		AuthWebhookSecret: cfg.AuthWebhookSecret,
+		AppEnv:            cfg.AppEnv,
+		AppleBundleID:     cfg.AppleBundleID,
 		MetricsUser:       cfg.MetricsUser,
 		MetricsPassword:   cfg.MetricsPassword,
 		MetricsPath:       cfg.MetricsPath,

@@ -108,16 +108,20 @@ func (r *EntitlementResolver) ResolveEntitlements(ctx context.Context, userID st
 	isFounding := false
 
 	for _, sub := range activeSubs {
+		if !sub.IsEntitled(now) {
+			continue
+		}
 		rank := domain.TierRank(sub.Tier)
 		if rank > effectiveRank {
 			effectiveRank = rank
 			effectiveTier = sub.Tier
 			effectiveStatus = sub.Status
 			effectiveExpiresAt = sub.ExpiresAt
-		} else if rank == effectiveRank {
+		} else if rank == effectiveRank && rank > 0 {
 			// Prefer further out expiration
 			if sub.ExpiresAt != nil && (effectiveExpiresAt == nil || sub.ExpiresAt.After(*effectiveExpiresAt)) {
 				effectiveExpiresAt = sub.ExpiresAt
+				effectiveStatus = sub.Status
 			}
 		}
 
