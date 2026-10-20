@@ -3,6 +3,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -337,5 +338,48 @@ func TestLiveDatabaseIntegration(t *testing.T) {
 	_ = db.QueryRow("SELECT COUNT(*) FROM daily_check_ins WHERE pet_id = $1", pet.ID).Scan(&count)
 	if count != 0 {
 		t.Errorf("Expected 0 check-ins after cascade, got %d", count)
+	}
+}
+
+func TestTierCatalogSeedIntegration(t *testing.T) {
+	db := getTestDB(t)
+	defer db.Close()
+
+	catalogRepo := NewTierCatalogRepository(db)
+	ctx := context.Background()
+
+	tiers, err := catalogRepo.GetAllTiers(ctx)
+	if err != nil {
+		t.Fatalf("GetAllTiers failed: %v", err)
+	}
+	if len(tiers) != 3 {
+		t.Fatalf("expected 3 seeded tiers, got %d", len(tiers))
+	}
+	for _, tr := range tiers {
+		if gotRank := domain.TierRank(tr.TierID); gotRank != tr.Rank {
+			t.Errorf("tier %q rank in DB = %d, domain.TierRank = %d", tr.TierID, tr.Rank, gotRank)
+		}
+	}
+
+	requiredFeatures := []string{
+		"clinical_report_view",
+		"clinical_pdf_export",
+		"specialist_dossier",
+		"medication_efficacy_report",
+		"cross_pet_report",
+		"csv_export",
+		"departure_trainer",
+		"audio_soundscape",
+		"live_activities",
+		"daily_check_ins",
+		"ai_messages",
+		"max_pets",
+		"max_triggers",
+		"max_medications",
+		"max_caregivers",
+		"history_days",
+	}
+	if err := catalogRepo.ValidateCompleteness(ctx, requiredFeatures); err != nil {
+		t.Fatalf("ValidateCompleteness against live seeded catalog failed: %v", err)
 	}
 }

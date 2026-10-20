@@ -33,6 +33,8 @@ type Config struct {
 	GeminiBaseURL     string
 	GeminiFastModel   string
 	GeminiClinModel   string
+	AppEnv            string
+	AppleBundleID     string
 }
 
 func LoadConfig() *Config {
@@ -137,6 +139,16 @@ func LoadConfig() *Config {
 		geminiClinModel = "gemini-1.5-pro"
 	}
 
+	appEnv := os.Getenv("APP_ENV")
+	if appEnv == "" {
+		appEnv = "development"
+	}
+
+	appleBundleID := os.Getenv("APPLE_BUNDLE_ID")
+	if appleBundleID == "" {
+		appleBundleID = "com.therapet.app"
+	}
+
 	return &Config{
 		Port:              port,
 		DatabaseURL:       dbURL,
@@ -165,5 +177,7 @@ func LoadConfig() *Config {
 		GeminiBaseURL:     geminiBaseURL,
 		GeminiFastModel:   geminiFastModel,
 		GeminiClinModel:   geminiClinModel,
+		AppEnv:            appEnv,
+		AppleBundleID:     appleBundleID,
 	}
 }

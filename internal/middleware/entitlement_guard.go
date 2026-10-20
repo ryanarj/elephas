@@ -81,7 +81,7 @@ func RequireQuota(
 					Message:      "Usage quota exceeded for current time window.",
 					Feature:      featureKey,
 					RequiredTier: requiredTier,
-					CurrentTier:  "free",
+					CurrentTier:  quotaSvc.ResolveTier(r.Context(), userID),
 					Quota: &domain.QuotaStatusError{
 						Allowed:  status.Allowed,
 						Used:     status.Used,

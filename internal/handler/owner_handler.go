@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"elephas/internal/domain"
 	"elephas/internal/logger"
@@ -28,6 +29,7 @@ func NewOwnerHandler(userRepo *repository.UserRepository, householdRepo *reposit
 type UpdateProfileRequest struct {
 	DisplayName       *string                   `json:"display_name,omitempty"`
 	HandlerExperience *domain.HandlerExperience `json:"handler_experience,omitempty"`
+	Timezone          *string                   `json:"timezone,omitempty"`
 }
 
 // GetProfile handles GET /v1/users/me/profile
@@ -66,11 +68,31 @@ func (h *OwnerHandler) PatchProfile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if req.Timezone != nil {
+		if *req.Timezone == "" {
+			RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid timezone value", nil)
+			return
+		}
+		if _, err := time.LoadLocation(*req.Timezone); err != nil {
+			RespondErrorWithLog(r, w, http.StatusBadRequest, "Invalid IANA timezone value", err)
+			return
+		}
+	}
+
 	updated, err := h.userRepo.UpdateUserProfile(r.Context(), userID, req.DisplayName, req.HandlerExperience)
 	if err != nil {
 		l.Error("Failed to update user profile", "user_id", userID, "error", err)
 		RespondErrorWithLog(r, w, http.StatusInternalServerError, "Failed to update user profile", err)
 		return
+	}
+
+	if req.Timezone != nil {
+		if err := h.userRepo.UpdateUserTimezone(r.Context(), userID, *req.Timezone); err != nil {
+			l.Error("Failed to update user timezone", "user_id", userID, "error", err)
+			RespondErrorWithLog(r, w, http.StatusInternalServerError, "Failed to update user timezone", err)
+			return
+		}
+		updated.Timezone = *req.Timezone
 	}
 
 	RespondJSON(w, http.StatusOK, updated)

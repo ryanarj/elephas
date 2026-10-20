@@ -115,10 +115,23 @@ type AppStoreTransaction struct {
 	ProductID             string     `json:"product_id"`
 	PurchaseDate          time.Time  `json:"purchase_date"`
 	ExpiresDate           *time.Time `json:"expires_date,omitempty"`
+	RevokedAt             *time.Time `json:"revoked_at,omitempty"`
+	IsTrial               bool       `json:"is_trial,omitempty"`
 	AppAccountToken       *string    `json:"app_account_token,omitempty"`
 	Environment           string     `json:"environment"`
 	RawJWS                string     `json:"raw_jws"`
 	VerifiedAt            time.Time  `json:"verified_at"`
+}
+
+// AppStoreRenewalInfo models decoded Apple StoreKit 2 JWSRenewalInfoDecodedPayload.
+type AppStoreRenewalInfo struct {
+	OriginalTransactionID  string     `json:"original_transaction_id"`
+	AutoRenewProductID     string     `json:"auto_renew_product_id"`
+	ProductID              string     `json:"product_id"`
+	AutoRenewStatus        int        `json:"auto_renew_status"` // 1 = auto-renew on, 0 = auto-renew off
+	IsInBillingRetryPeriod bool       `json:"is_in_billing_retry_period,omitempty"`
+	GracePeriodExpiresDate *time.Time `json:"grace_period_expires_date,omitempty"`
+	Environment            string     `json:"environment"`
 }
 
 // AppStoreNotification durable webhook inbox record.
@@ -158,14 +171,15 @@ type QuotaStatus struct {
 
 // EntitlementSnapshot models the computed active rights of a user.
 type EntitlementSnapshot struct {
-	Tier        string                 `json:"tier"`
-	TierName    string                 `json:"tier_name"`
-	Status      string                 `json:"status"`
-	Features    map[string]bool        `json:"features"`
-	Quotas      map[string]QuotaStatus `json:"quotas"`
-	Capacities  map[string]int         `json:"capacities"`
-	ExpiresAt   *time.Time             `json:"expires_at,omitempty"`
-	IsFounding  bool                   `json:"is_founding"`
+	Tier            string                 `json:"tier"`
+	TierName        string                 `json:"tier_name"`
+	Status          string                 `json:"status"`
+	Features        map[string]bool        `json:"features"`
+	Quotas          map[string]QuotaStatus `json:"quotas"`
+	Capacities      map[string]int         `json:"capacities"`
+	ExpiresAt       *time.Time             `json:"expires_at,omitempty"`
+	IsFounding      bool                   `json:"is_founding"`
+	AppAccountToken string                 `json:"app_account_token,omitempty"`
 }
 
 // PaymentRequiredError models the structured HTTP 402 error contract.
@@ -205,6 +219,18 @@ func TierRank(tier string) int {
 		return 0
 	default:
 		return -1
+	}
+}
+
+// TierForProduct maps a canonical App Store product identifier to its subscription tier.
+func TierForProduct(productID string) (string, bool) {
+	switch productID {
+	case ProductTier1Monthly, ProductTier1Yearly:
+		return TierCalm, true
+	case ProductTier2Monthly, ProductTier2Yearly:
+		return TierThrive, true
+	default:
+		return "", false
 	}
 }
 
