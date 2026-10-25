@@ -1,0 +1,92 @@
+#cloud-config
+# ==============================================================================
+# Elephas Hetzner Cloud Server Bootstrap (Ubuntu 24.04 LTS)
+# ==============================================================================
+package_update: true
+package_upgrade: true
+
+packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+  - jq
+  - rsync
+  - gzip
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-elephas-hardening.conf
+    permissions: '0644'
+    content: |
+      PermitRootLogin prohibit-password
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      UsePAM yes
+      X11Forwarding no
+      MaxAuthTries 3
+
+  - path: /etc/docker/daemon.json
+    permissions: '0644'
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "20m",
+          "max-file": "5"
+        },
+        "live-restore": true
+      }
+
+runcmd:
+  # 1. Configure 2GB swapfile to protect against OOM spikes during builds/vector indexing
+  - |
+    if [ ! -f /swapfile ]; then
+      fallocate -l 2G /swapfile
+      chmod 600 /swapfile
+      mkswap /swapfile
+      swapon /swapfile
+      echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      sysctl vm.swappiness=10
+      echo 'vm.swappiness=10' >> /etc/sysctl.d/99-elephas-swap.conf
+    fi
+
+  # 2. Install official Docker Engine & Compose v2 plugin
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - |
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update -y
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+
+  # 3. Configure Host Firewall (UFW) & Fail2Ban
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw allow 443/udp
+  - ufw --force enable
+  - systemctl enable --now fail2ban
+  - systemctl restart ssh
+
+  # 4. Mount attached Hetzner Block Storage Volume at /mnt/pgdata
+  - mkdir -p /mnt/pgdata /opt/elephas
+  - |
+    HC_VOL=$(ls /dev/disk/by-id/scsi-0HC_Volume_* 2>/dev/null | head -n 1 || true)
+    if [ -n "$HC_VOL" ]; then
+      if ! blkid "$HC_VOL" >/dev/null 2>&1; then
+        mkfs.ext4 -F "$HC_VOL"
+      fi
+      if ! grep -q "/mnt/pgdata" /etc/fstab; then
+        echo "$HC_VOL /mnt/pgdata ext4 discard,nofail,defaults 0 0" >> /etc/fstab
+      fi
+      mount -a
+    fi
+  - mkdir -p /mnt/pgdata/pgdata /mnt/pgdata/backups
+  - chmod 700 /mnt/pgdata/pgdata /mnt/pgdata/backups

@@ -21,3 +21,7 @@ bin/
 documentation/
 theraPet/
 monitoring/
+deploy/
+k8s/
+.env*
+*.sql.gz
