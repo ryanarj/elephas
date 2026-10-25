@@ -1,4 +1,4 @@
-.PHONY: help build build-linux test test-race test-coverage fmt lint run docker-build docker-run compose-up compose-down compose-logs clean
+.PHONY: help build build-linux test test-race test-coverage fmt lint run docker-build docker-run compose-up compose-down compose-logs compose-prod-up compose-prod-down compose-prod-logs hetzner-provision hetzner-deploy hetzner-backup clean
 
 IMAGE_NAME ?= elephas:latest
 PORT ?= 8080
@@ -55,7 +55,25 @@ seed: ## Seed local PostgreSQL database with development dataset
 	@which psql > /dev/null && psql "$(DATABASE_URL)" -f migrations/seed.sql || echo "psql CLI not found. Try 'make seed-docker' if using docker-compose."
 
 seed-docker: ## Seed database inside docker compose container
-	docker compose exec -T db psql -U elephas -d elephas_db -f - < migrations/seed.sql
+	docker compose exec -T postgres psql -U elephas -d elephas_db -f - < migrations/seed.sql
+
+compose-prod-up: ## Start production stack (Caddy + Elephas + Postgres) via docker-compose.prod.yml
+	docker compose -f docker-compose.prod.yml --env-file .env up --build -d
+
+compose-prod-down: ## Stop production Docker Compose stack
+	docker compose -f docker-compose.prod.yml down
+
+compose-prod-logs: ## Tail logs from production Docker Compose stack
+	docker compose -f docker-compose.prod.yml logs -f
+
+hetzner-provision: ## Provision Hetzner Cloud firewall, VPC, volume, and server via hcloud CLI
+	./deploy/hetzner/provision.sh
+
+hetzner-deploy: ## Deploy Elephas production stack to Hetzner server (set HETZNER_HOST=<ip>)
+	./deploy/hetzner/deploy.sh $(HETZNER_HOST)
+
+hetzner-backup: ## Run PostgreSQL + pgvector compressed backup snapshot
+	./deploy/hetzner/backup.sh
 
 clean: ## Clean built binaries, coverage artifacts and temporary files
 	rm -rf bin/ coverage.out coverage.html

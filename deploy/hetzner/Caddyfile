@@ -1,0 +1,50 @@
+{
+	email {$ACME_EMAIL:admin@therapet.app}
+}
+
+{$API_DOMAIN:api.therapet.app} {
+	encode zstd gzip
+
+	# Security headers
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Guard against oversized payload memory exhaustion
+	request_body {
+		max_size 10MB
+	}
+
+	# SSE streaming endpoint: disable proxy response buffering for real-time token chunks
+	@sse_stream {
+		method POST
+		path /v1/conversations/*/messages
+	}
+	handle @sse_stream {
+		reverse_proxy backend:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 120s
+				write_timeout 120s
+			}
+		}
+	}
+
+	# Standard API, health check, and metrics traffic
+	handle {
+		reverse_proxy backend:8080 {
+			health_uri /health
+			health_interval 15s
+			health_timeout 3s
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

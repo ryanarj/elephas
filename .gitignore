@@ -18,8 +18,10 @@ coverage.html
 
 # Go workspace and environment
 .env
+.env.prod
 .env.local
 .env.*.local
+*.sql.gz
 
 # IDEs and Editors
 .idea/
